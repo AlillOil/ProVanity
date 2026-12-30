@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   build-windows:
-    runs-on: windows-2025
+    runs-on: windows-2022
     env:
       CUDA_VERSION: "13.2.0"
 
