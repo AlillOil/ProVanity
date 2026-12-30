@@ -1,0 +1,78 @@
+name: build windows
+
+# Build-only workflow for the multi-target fork: compiles the CUDA backend,
+# runs the Go tests, builds provanity.exe, and uploads it as a workflow
+# artifact with SHA256SUMS. It never publishes to npm and never creates a
+# GitHub Release. The upstream publish workflows are disabled in this copy
+# (renamed to *.yml.disabled) so a fork cannot publish accidentally.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "feature/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows:
+    runs-on: windows-2025
+    env:
+      CUDA_VERSION: "13.2.0"
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          submodules: recursive
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+
+      - name: Set up CUDA toolkit
+        # Pinned to a full commit SHA (master as of 2026-12-30); upstream
+        # publish workflows used the moving @master ref.
+        uses: WooMai/setup-cuda@514b3d66ed411321aa0aca89f475effe51d2f6d5
+        with:
+          cuda: ${{ env.CUDA_VERSION }}
+          method: network
+
+      - name: Show CUDA compiler targets
+        run: |
+          nvcc --version
+          nvcc --list-gpu-code
+
+      - name: Build CUDA backend
+        run: .\scripts\build-cuda-backend.ps1 -Arch all
+
+      - name: Test
+        run: go test -tags cudaembed ./...
+
+      - name: Build Windows CLI binary
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $Version = "multi-$($env:GITHUB_SHA.Substring(0, 12))"
+          $LdFlags = "-s -w -X github.com/woomai/provanity/internal/cli.version=$Version"
+          go build -tags cudaembed -trimpath -ldflags $LdFlags -o dist\provanity.exe ./cmd/provanity
+          .\dist\provanity.exe --help | Out-Null
+          .\dist\provanity.exe collect-tron --help | Out-Null
+          $Hash = (Get-FileHash dist\provanity.exe -Algorithm SHA256).Hash.ToLower()
+          "$Hash  provanity.exe" | Set-Content -Encoding ascii dist\SHA256SUMS
+          Get-Content dist\SHA256SUMS
+
+      - name: Upload Windows CLI binary
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: provanity-windows-amd64
+          if-no-files-found: error
+          path: |
+            dist/provanity.exe
+            dist/SHA256SUMS
