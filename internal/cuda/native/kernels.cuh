@@ -557,12 +557,12 @@ __global__ void CUDA_KERNEL_BOUNDS pv_score_tron_prefix(Felt256 *__restrict__ co
 	pv_publish_candidate(id, &hash, result, score, score_max);
 }
 
-/* Tron suffix score: the length of the longest trailing run that matches the
- * target. The suffix is checksum-dependent, so we compute the real base58check
- * checksum (SHA-256 twice over 0x41||address), then reduce the 25-byte payload
- * modulo g_tron_suffix_mod (= 58^len) to recover the trailing base58 digits.
- * No big-number base58 division -- one 64-bit Horner reduction over 25 bytes. */
-__device__ __forceinline__ int pv_tron_suffix_depth(const Hash20Words *const hash)
+/* Base58check tail value: the suffix is checksum-dependent, so compute the
+ * real checksum (SHA-256 twice over 0x41||address), then reduce the 25-byte
+ * payload modulo `mod` (= 58^N) to recover the trailing N base58 digits as a
+ * number. No big-number base58 division -- one 64-bit Horner reduction over
+ * 25 bytes. r < mod <= 58^8, so r * 256 stays far below 2^64. */
+__device__ __forceinline__ uint64_t pv_tron_tail_value(const Hash20Words *const hash, const uint64_t mod)
 {
 	uint8_t payload[25];
 	payload[0] = 0x41;
@@ -576,13 +576,20 @@ __device__ __forceinline__ int pv_tron_suffix_depth(const Hash20Words *const has
 	payload[23] = digest[2];
 	payload[24] = digest[3];
 
-	const uint64_t mod = g_tron_suffix_mod;
 	uint64_t r = 0;
 #pragma unroll
 	for (int i = 0; i < 25; ++i)
 	{
 		r = (r * 256ULL + static_cast<uint64_t>(payload[i])) % mod;
 	}
+	return r;
+}
+
+/* Tron suffix score: the length of the longest trailing run that matches the
+ * target, from the tail value modulo g_tron_suffix_mod (= 58^len). */
+__device__ __forceinline__ int pv_tron_suffix_depth(const Hash20Words *const hash)
+{
+	uint64_t r = pv_tron_tail_value(hash, g_tron_suffix_mod);
 
 	const int n = static_cast<int>(g_tron_suffix_len);
 	int score = 0;
@@ -605,6 +612,97 @@ __global__ void CUDA_KERNEL_BOUNDS pv_score_tron_suffix(Felt256 *__restrict__ co
 	const Hash20Words hash = pv_load_hash20(hashes, id);
 	const int score = pv_tron_suffix_depth(&hash);
 	pv_publish_candidate(id, &hash, result, score, score_max);
+}
+
+/* Tron multi-target classification from the tail value r = payload mod 58^8,
+ * whose base58 digits are the address's last 8 characters. Returns the
+ * rarest enabled PROVANITY_CUDA_TRON_MULTI_CLASS_* code the candidate
+ * satisfies, or 0 for no hit. Pure integer arithmetic, no digit extraction:
+ *
+ *   Run of k identical trailing digits c: (r mod 58^k) == c * R_k where
+ *   R_k = 1 + 58 + ... + 58^(k-1) = (58^k - 1) / 57. Since r mod 58^k <
+ *   58^k, the quotient (r mod 58^k) / R_k is at most 57 whenever the
+ *   division is exact, so divisibility alone is the test.
+ *   AAAABBBB: r = R_4 * (A * 58^4 + B), so r % R_4 == 0 and the quotient
+ *   splits into A = q / 58^4, B = q % 58^4, both required < 58, A != B.
+ *   ABABABAB: r = (58 * A + B) * S with S = 58^6 + 58^4 + 58^2 + 1, so
+ *   r % S == 0 and q = r / S = 58 * A + B must be < 58^2 with A != B.
+ *
+ * RUN7/RUN8 imply RUN6, and neither 8-digit pattern can coincide with a
+ * 6-run unless all digits are equal (excluded by A != B), so the branches
+ * below are mutually exclusive apart from the run nesting. The common
+ * no-hit path costs four 64-bit mods on top of the tail reduction. */
+__device__ __forceinline__ int pv_tron_multi_classify(const Hash20Words *const hash)
+{
+	const uint8_t mask = g_tron_multi_class_mask;
+	const uint64_t r = pv_tron_tail_value(hash, 128063081718016ULL /* 58^8 */);
+
+	if ((r % 38068692544ULL /* 58^6 */) % 667871799ULL /* R_6 */ == 0)
+	{
+		if ((mask & (1U << (PROVANITY_CUDA_TRON_MULTI_CLASS_RUN8 - 1))) != 0 &&
+			r % 2246720731895ULL /* R_8 */ == 0)
+		{
+			return PROVANITY_CUDA_TRON_MULTI_CLASS_RUN8;
+		}
+		if ((mask & (1U << (PROVANITY_CUDA_TRON_MULTI_CLASS_RUN7 - 1))) != 0 &&
+			(r % 2207984167552ULL /* 58^7 */) % 38736564343ULL /* R_7 */ == 0)
+		{
+			return PROVANITY_CUDA_TRON_MULTI_CLASS_RUN7;
+		}
+		if ((mask & (1U << (PROVANITY_CUDA_TRON_MULTI_CLASS_RUN6 - 1))) != 0)
+		{
+			return PROVANITY_CUDA_TRON_MULTI_CLASS_RUN6;
+		}
+		return 0;
+	}
+	if ((mask & (1U << (PROVANITY_CUDA_TRON_MULTI_CLASS_ABAB8 - 1))) != 0 &&
+		r % 38080012405ULL /* S = 58^6 + 58^4 + 58^2 + 1 */ == 0)
+	{
+		const uint64_t q = r / 38080012405ULL; /* = 58 * A + B */
+		if (q < 58ULL * 58ULL && (q / 58ULL) != (q % 58ULL))
+		{
+			return PROVANITY_CUDA_TRON_MULTI_CLASS_ABAB8;
+		}
+	}
+	if ((mask & (1U << (PROVANITY_CUDA_TRON_MULTI_CLASS_AAAA4BBBB4 - 1))) != 0 &&
+		r % 198535ULL /* R_4 */ == 0)
+	{
+		const uint64_t q = r / 198535ULL; /* = A * 58^4 + B */
+		const uint64_t a = q / 11316496ULL /* 58^4 */;
+		const uint64_t b = q % 11316496ULL;
+		if (a < 58ULL && b < 58ULL && a != b)
+		{
+			return PROVANITY_CUDA_TRON_MULTI_CLASS_AAAA4BBBB4;
+		}
+	}
+	return 0;
+}
+
+/* Append a multi-target hit to the device hit buffer. The atomic counter
+ * hands each hit a unique slot; hits past capacity only bump the counter so
+ * the host can report the overflow count. The host reads the buffer only
+ * after synchronizing the stream, so slot writes need no further fencing. */
+__device__ __forceinline__ void pv_publish_multi_hit(const size_t id, const Hash20Words *const hash, const int class_code, MultiHit *__restrict__ const hits, uint32_t *__restrict__ const hit_count)
+{
+	if (class_code <= 0)
+	{
+		return;
+	}
+	const unsigned int slot = atomicAdd(hit_count, 1U);
+	if (slot >= PROVANITY_CUDA_TRON_MULTI_HIT_CAPACITY)
+	{
+		return;
+	}
+	hits[slot].id = static_cast<uint32_t>(id);
+	hits[slot].class_code = static_cast<uint32_t>(class_code);
+	pv_store_hash20(hits[slot].hash, hash);
+}
+
+__global__ void CUDA_KERNEL_BOUNDS pv_score_tron_multi(Felt256 *__restrict__ const hashes, MultiHit *__restrict__ const hits, uint32_t *__restrict__ const hit_count)
+{
+	const size_t id = blockIdx.x * blockDim.x + threadIdx.x;
+	const Hash20Words hash = pv_load_hash20(hashes, id);
+	pv_publish_multi_hit(id, &hash, pv_tron_multi_classify(&hash), hits, hit_count);
 }
 
 /* Pack a keccak-output Felt256 (which has d[0..4] populated with the 20-byte
@@ -676,6 +774,34 @@ struct ScoreOpTronSuffix
 	}
 };
 
+/* Multi-target "score" is the vanity class code (0 = no hit); publishing
+ * goes to the hit buffer instead of the best-candidate Result slots. */
+struct ScoreOpTronMulti
+{
+	__device__ __forceinline__ static int compute(const Hash20Words *const hash)
+	{
+		return pv_tron_multi_classify(hash);
+	}
+};
+
+/* Publish functors for the fused step+score kernel. The graded modes keep
+ * only the best candidate per score; multi-target mode records every hit. */
+struct PublishCandidateOp
+{
+	__device__ __forceinline__ static void publish(const size_t id, const Hash20Words *const hash, const int score, Result *__restrict__ const result, const uint8_t score_max, MultiHit *__restrict__ const, uint32_t *__restrict__ const)
+	{
+		pv_publish_candidate(id, hash, result, score, score_max);
+	}
+};
+
+struct PublishMultiHitOp
+{
+	__device__ __forceinline__ static void publish(const size_t id, const Hash20Words *const hash, const int score, Result *__restrict__ const, const uint8_t, MultiHit *__restrict__ const hits, uint32_t *__restrict__ const hit_count)
+	{
+		pv_publish_multi_hit(id, hash, score, hits, hit_count);
+	}
+};
+
 /* Fused step + score: same arithmetic as pv_iterate_step but with the hash
  * scored inline from registers and never written to global `hashes[id]`. Saves
  * the 32B write in step + 32B read in the standalone score kernel = ~15% of
@@ -683,13 +809,15 @@ struct ScoreOpTronSuffix
  * (Leading / Pattern / Tron). Only used for non-contract address modes; the
  * contract path still goes through the unfused pipeline because it needs a
  * second keccak on the hashes[] buffer. */
-template <typename ScoreOp>
+template <typename ScoreOp, typename PublishOp>
 __global__ void CUDA_KERNEL_BOUNDS pv_iterate_step_scored(
 	Felt256 *__restrict__ const state_x,
 	Felt256 *__restrict__ const state_lambda,
 	Felt256 *__restrict__ const state_inv,
 	Result *__restrict__ const result,
-	const uint8_t score_max)
+	const uint8_t score_max,
+	MultiHit *__restrict__ const multi_hits,
+	uint32_t *__restrict__ const multi_hit_count)
 {
 	const size_t id = blockIdx.x * blockDim.x + threadIdx.x;
 
@@ -722,7 +850,7 @@ __global__ void CUDA_KERNEL_BOUNDS pv_iterate_step_scored(
 
 	const Hash20Words hash = pv_pack_hash20_from_felt(&hash_buf);
 	const int score = ScoreOp::compute(&hash);
-	pv_publish_candidate(id, &hash, result, score, score_max);
+	PublishOp::publish(id, &hash, score, result, score_max, multi_hits, multi_hit_count);
 
 	state_x[id] = x_new;
 	state_lambda[id] = lambda;

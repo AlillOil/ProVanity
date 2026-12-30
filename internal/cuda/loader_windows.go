@@ -65,8 +65,9 @@ type cudaConfig struct {
 	TronPrefixLevels   byte
 	TronSuffixLen      byte
 	TronSuffixDigits   [TronMaxSuffixLen]byte
+	TronMultiClassMask byte
 	TronPrefixLadder   [TronPrefixLadderLen]byte
-	_                  [5]byte
+	_                  [4]byte
 }
 
 type cudaDLL struct {
@@ -183,6 +184,7 @@ func toCUDAConfig(cfg Config, publicKey *byte) (cudaConfig, error) {
 		TronPrefixLevels:   cfg.TronPrefixLevels,
 		TronSuffixLen:      cfg.TronSuffixLen,
 		TronSuffixDigits:   cfg.TronSuffixDigits,
+		TronMultiClassMask: cfg.TronMultiClassMask,
 		TronPrefixLadder:   cfg.TronPrefixLadder,
 	}
 	if cfg.Contract {
@@ -235,6 +237,7 @@ func convertEvent(event *cudaEvent) gpu.Event {
 			Type:       gpu.EventFound,
 			Offset:     cString(event.Offset[:]),
 			Address:    cString(event.Address[:]),
+			Score:      int(event.Score),
 			ElapsedSec: event.ElapsedSec,
 			ElapsedMS:  event.ElapsedMS,
 			Attempts:   event.Attempts,

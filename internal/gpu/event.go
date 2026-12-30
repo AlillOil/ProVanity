@@ -47,6 +47,9 @@ type FoundEvent struct {
 	Type       EventType `json:"type"`
 	Offset     string    `json:"offset"`
 	Address    string    `json:"address"`
+	// Score is the backend score for graded modes; in Tron multi-target
+	// mode it carries the vanity class code instead.
+	Score int `json:"score,omitempty"`
 	ElapsedSec uint64    `json:"elapsed_sec"`
 	ElapsedMS  uint64    `json:"elapsed_ms,omitempty"`
 	Attempts   uint64    `json:"attempts"`

@@ -64,6 +64,7 @@ func convertCEvent(event *C.provanity_cuda_event) gpu.Event {
 			Type:       gpu.EventFound,
 			Offset:     C.GoString(&event.offset[0]),
 			Address:    C.GoString(&event.address[0]),
+			Score:      int(event.score),
 			ElapsedSec: uint64(event.elapsed_sec),
 			ElapsedMS:  uint64(event.elapsed_ms),
 			Attempts:   uint64(event.attempts),

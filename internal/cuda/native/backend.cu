@@ -32,6 +32,7 @@
 static_assert(sizeof(Felt256) == 32, "Felt256 layout mismatch");
 static_assert(sizeof(Point) == 64, "Point layout mismatch");
 static_assert(sizeof(Result) == 28, "Result layout mismatch");
+	static_assert(sizeof(MultiHit) == 28, "MultiHit layout mismatch");
 
 namespace
 {
@@ -46,6 +47,10 @@ namespace
 		Felt256 *state_x = nullptr;
 		Felt256 *state_lambda = nullptr;
 		Felt256 *state_inv = nullptr;
+		/* Multi-target hit buffer + atomic counter; allocated only in
+		 * PROVANITY_CUDA_MODE_TRON_MULTI, nullptr otherwise. */
+		MultiHit *multi_hits = nullptr;
+		uint32_t *multi_hit_count = nullptr;
 	};
 
 	struct Seed
@@ -350,6 +355,8 @@ namespace
 
 	void free_memory(DeviceMemory &mem)
 	{
+		cudaFree(mem.multi_hits);
+		cudaFree(mem.multi_hit_count);
 		cudaFree(mem.precomp);
 		cudaFree(mem.hashes);
 		cudaFree(mem.results);
@@ -359,8 +366,16 @@ namespace
 		mem = DeviceMemory{};
 	}
 
-	void free_run_resources(DeviceMemory &mem, cudaStream_t stream, Result *host_results)
+	void free_run_resources(DeviceMemory &mem, cudaStream_t stream, Result *host_results, MultiHit *host_multi_hits = nullptr, uint32_t *host_multi_hit_count = nullptr)
 	{
+		if (host_multi_hits != nullptr)
+		{
+			cudaFreeHost(host_multi_hits);
+		}
+		if (host_multi_hit_count != nullptr)
+		{
+			cudaFreeHost(host_multi_hit_count);
+		}
 		if (host_results != nullptr)
 		{
 			cudaFreeHost(host_results);
@@ -372,7 +387,7 @@ namespace
 		free_memory(mem);
 	}
 
-	bool alloc_memory(DeviceMemory &mem, size_t size, std::string &error)
+	bool alloc_memory(DeviceMemory &mem, size_t size, bool multi_target, std::string &error)
 	{
 		if (!check_cuda(cudaMalloc(&mem.precomp, PV_PRECOMP_POINTS * sizeof(Point)), "cudaMalloc(precomp)", error))
 			return false;
@@ -386,6 +401,13 @@ namespace
 			return false;
 		if (!check_cuda(cudaMalloc(&mem.state_inv, size * sizeof(Felt256)), "cudaMalloc(state_inv)", error))
 			return false;
+		if (multi_target)
+		{
+			if (!check_cuda(cudaMalloc(&mem.multi_hits, PROVANITY_CUDA_TRON_MULTI_HIT_CAPACITY * sizeof(MultiHit)), "cudaMalloc(multi_hits)", error))
+				return false;
+			if (!check_cuda(cudaMalloc(&mem.multi_hit_count, sizeof(uint32_t)), "cudaMalloc(multi_hit_count)", error))
+				return false;
+		}
 		return true;
 	}
 
@@ -408,6 +430,8 @@ namespace
 			return false;
 		if (!check_cuda(cudaMemcpyToSymbol(g_tron_suffix_mod, &config->tron_suffix_mod, sizeof(config->tron_suffix_mod)), "cudaMemcpyToSymbol(g_tron_suffix_mod)", error))
 			return false;
+		if (!check_cuda(cudaMemcpyToSymbol(g_tron_multi_class_mask, &config->tron_multi_class_mask, sizeof(config->tron_multi_class_mask)), "cudaMemcpyToSymbol(g_tron_multi_class_mask)", error))
+			return false;
 		return true;
 	}
 
@@ -427,6 +451,9 @@ namespace
 		case PROVANITY_CUDA_MODE_TRON_SUFFIX:
 			pv_score_tron_suffix<<<grid, block, 0, stream>>>(mem.hashes, mem.results, score_max);
 			break;
+		case PROVANITY_CUDA_MODE_TRON_MULTI:
+			pv_score_tron_multi<<<grid, block, 0, stream>>>(mem.hashes, mem.multi_hits, mem.multi_hit_count);
+			break;
 		default:
 			pv_score_leading<<<grid, block, 0, stream>>>(mem.hashes, mem.results, score_max);
 			break;
@@ -441,19 +468,22 @@ namespace
 		switch (config->mode)
 		{
 		case PROVANITY_CUDA_MODE_LEADING:
-			pv_iterate_step_scored<ScoreOpLeading><<<grid, block, 0, stream>>>(mem.state_x, mem.state_lambda, mem.state_inv, mem.results, score_max);
+			pv_iterate_step_scored<ScoreOpLeading, PublishCandidateOp><<<grid, block, 0, stream>>>(mem.state_x, mem.state_lambda, mem.state_inv, mem.results, score_max, nullptr, nullptr);
 			break;
 		case PROVANITY_CUDA_MODE_PATTERN:
-			pv_iterate_step_scored<ScoreOpPattern><<<grid, block, 0, stream>>>(mem.state_x, mem.state_lambda, mem.state_inv, mem.results, score_max);
+			pv_iterate_step_scored<ScoreOpPattern, PublishCandidateOp><<<grid, block, 0, stream>>>(mem.state_x, mem.state_lambda, mem.state_inv, mem.results, score_max, nullptr, nullptr);
 			break;
 		case PROVANITY_CUDA_MODE_TRON_PREFIX:
-			pv_iterate_step_scored<ScoreOpTronPrefix><<<grid, block, 0, stream>>>(mem.state_x, mem.state_lambda, mem.state_inv, mem.results, score_max);
+			pv_iterate_step_scored<ScoreOpTronPrefix, PublishCandidateOp><<<grid, block, 0, stream>>>(mem.state_x, mem.state_lambda, mem.state_inv, mem.results, score_max, nullptr, nullptr);
 			break;
 		case PROVANITY_CUDA_MODE_TRON_SUFFIX:
-			pv_iterate_step_scored<ScoreOpTronSuffix><<<grid, block, 0, stream>>>(mem.state_x, mem.state_lambda, mem.state_inv, mem.results, score_max);
+			pv_iterate_step_scored<ScoreOpTronSuffix, PublishCandidateOp><<<grid, block, 0, stream>>>(mem.state_x, mem.state_lambda, mem.state_inv, mem.results, score_max, nullptr, nullptr);
+			break;
+		case PROVANITY_CUDA_MODE_TRON_MULTI:
+			pv_iterate_step_scored<ScoreOpTronMulti, PublishMultiHitOp><<<grid, block, 0, stream>>>(mem.state_x, mem.state_lambda, mem.state_inv, mem.results, score_max, mem.multi_hits, mem.multi_hit_count);
 			break;
 		default:
-			pv_iterate_step_scored<ScoreOpLeading><<<grid, block, 0, stream>>>(mem.state_x, mem.state_lambda, mem.state_inv, mem.results, score_max);
+			pv_iterate_step_scored<ScoreOpLeading, PublishCandidateOp><<<grid, block, 0, stream>>>(mem.state_x, mem.state_lambda, mem.state_inv, mem.results, score_max, nullptr, nullptr);
 			break;
 		}
 	}
@@ -487,6 +517,11 @@ namespace
 		pv_clear_results<<<1, 64, 0, stream>>>(mem.results);
 		if (!check_cuda(cudaGetLastError(), "pv_clear_results launch", error))
 			return false;
+		if (mem.multi_hit_count != nullptr)
+		{
+			if (!check_cuda(cudaMemsetAsync(mem.multi_hit_count, 0, sizeof(uint32_t), stream), "cudaMemsetAsync(multi_hit_count)", error))
+				return false;
+		}
 
 		const SeedWords step_scalar = step_scalar_from_size(size);
 		pv_compute_step<<<1, 1, 0, stream>>>(mem.precomp, step_scalar);
@@ -580,7 +615,7 @@ PROVANITY_CUDA_API int32_t PROVANITY_CUDA_CALL provanity_cuda_version(char *vers
 	{
 		return -1;
 	}
-	copy_error(version, version_len, "provanity-cuda/3");
+	copy_error(version, version_len, "provanity-cuda/4");
 	return 0;
 }
 
@@ -641,6 +676,21 @@ PROVANITY_CUDA_API int32_t PROVANITY_CUDA_CALL provanity_cuda_run(const provanit
 	if (config->batch_multiple == 0 || config->work_size == 0)
 	{
 		const std::string message = "batch_multiple and work_size must be greater than zero";
+		copy_error(error, error_len, message);
+		emit_error(callback, user_data, "invalid_config", message);
+		return -1;
+	}
+	const bool multi_target = config->mode == PROVANITY_CUDA_MODE_TRON_MULTI;
+	if (multi_target && config->contract)
+	{
+		const std::string message = "tron multi-target mode does not support contract addresses";
+		copy_error(error, error_len, message);
+		emit_error(callback, user_data, "invalid_config", message);
+		return -1;
+	}
+	if (multi_target && (config->tron_multi_class_mask & PROVANITY_CUDA_TRON_MULTI_CLASS_MASK_ALL) == 0)
+	{
+		const std::string message = "tron multi-target mode requires at least one enabled class";
 		copy_error(error, error_len, message);
 		emit_error(callback, user_data, "invalid_config", message);
 		return -1;
@@ -711,7 +761,8 @@ PROVANITY_CUDA_API int32_t PROVANITY_CUDA_CALL provanity_cuda_run(const provanit
 	const uint64_t total_alloc_bytes =
 		static_cast<uint64_t>(PV_PRECOMP_POINTS) * sizeof(Point) +
 		4ULL * static_cast<uint64_t>(size) * sizeof(Felt256) +
-		static_cast<uint64_t>(kMaxScore + 1) * sizeof(Result);
+		static_cast<uint64_t>(kMaxScore + 1) * sizeof(Result) +
+		(multi_target ? static_cast<uint64_t>(PROVANITY_CUDA_TRON_MULTI_HIT_CAPACITY) * sizeof(MultiHit) + sizeof(uint32_t) : 0);
 
 	DeviceMemory mem;
 	const std::string alloc_msg = "allocating " + format_bytes(total_alloc_bytes) + " on GPU";
@@ -719,7 +770,7 @@ PROVANITY_CUDA_API int32_t PROVANITY_CUDA_CALL provanity_cuda_run(const provanit
 	{
 		return 0;
 	}
-	if (!alloc_memory(mem, size, cuda_err))
+	if (!alloc_memory(mem, size, multi_target, cuda_err))
 	{
 		free_memory(mem);
 		copy_error(error, error_len, cuda_err);
@@ -770,6 +821,19 @@ PROVANITY_CUDA_API int32_t PROVANITY_CUDA_CALL provanity_cuda_run(const provanit
 		emit_error(callback, user_data, "cuda_error", cuda_err);
 		return -1;
 	}
+	MultiHit *host_multi_hits = nullptr;
+	uint32_t *host_multi_hit_count = nullptr;
+	if (multi_target)
+	{
+		if (!check_cuda(cudaMallocHost(&host_multi_hits, PROVANITY_CUDA_TRON_MULTI_HIT_CAPACITY * sizeof(MultiHit)), "cudaMallocHost(multi_hits)", cuda_err) ||
+			!check_cuda(cudaMallocHost(&host_multi_hit_count, sizeof(uint32_t)), "cudaMallocHost(multi_hit_count)", cuda_err))
+		{
+			free_run_resources(mem, stream, host_results, host_multi_hits, host_multi_hit_count);
+			copy_error(error, error_len, cuda_err);
+			emit_error(callback, user_data, "cuda_error", cuda_err);
+			return -1;
+		}
+	}
 
 	/* The init pipeline derives the per-lane starting point via Jacobian
 	 * scalar mul + batched cross-lane Z^-1, then a finalize pass producing
@@ -778,12 +842,12 @@ PROVANITY_CUDA_API int32_t PROVANITY_CUDA_CALL provanity_cuda_run(const provanit
 	const std::string init_msg = "initializing " + format_count(static_cast<uint64_t>(size)) + " lanes";
 	if (emit_phase(callback, user_data, device_id, "init_lanes", init_msg, static_cast<uint64_t>(size)))
 	{
-		free_run_resources(mem, stream, host_results);
+		free_run_resources(mem, stream, host_results, host_multi_hits, host_multi_hit_count);
 		return 0;
 	}
 	if (!launch_init(mem, size, seed_device, seed_x, seed_y, grid, block, stream, cuda_err))
 	{
-		free_run_resources(mem, stream, host_results);
+		free_run_resources(mem, stream, host_results, host_multi_hits, host_multi_hit_count);
 		copy_error(error, error_len, cuda_err);
 		emit_error(callback, user_data, "cuda_error", cuda_err);
 		return -1;
@@ -801,7 +865,7 @@ PROVANITY_CUDA_API int32_t PROVANITY_CUDA_CALL provanity_cuda_run(const provanit
 		const uint64_t attempt_base = rounds * size;
 		if (!launch_round(config, mem, size, grid, block, stream, score_max, rounds, cuda_err))
 		{
-			free_run_resources(mem, stream, host_results);
+			free_run_resources(mem, stream, host_results, host_multi_hits, host_multi_hit_count);
 			copy_error(error, error_len, cuda_err);
 			emit_error(callback, user_data, "cuda_error", cuda_err);
 			return -1;
@@ -811,13 +875,69 @@ PROVANITY_CUDA_API int32_t PROVANITY_CUDA_CALL provanity_cuda_run(const provanit
 		if (!check_cuda(cudaMemcpyAsync(host_results, mem.results, (kMaxScore + 1) * sizeof(Result), cudaMemcpyDeviceToHost, stream), "cudaMemcpyAsync(results)", cuda_err) ||
 			!check_cuda(cudaStreamSynchronize(stream), "kernel execution", cuda_err))
 		{
-			free_run_resources(mem, stream, host_results);
+			free_run_resources(mem, stream, host_results, host_multi_hits, host_multi_hit_count);
 			copy_error(error, error_len, cuda_err);
 			emit_error(callback, user_data, "cuda_error", cuda_err);
 			return -1;
 		}
 
-		for (int score = kMaxScore; score > score_max; --score)
+		if (multi_target)
+		{
+			/* Drain the hit buffer. The stream was just synchronized, so all
+			 * slot writes from this round are visible. Any hit ends the run:
+			 * hits from one run share related private keys (initial key +
+			 * seed + attempt), so the caller records a single hit and
+			 * restarts with a fresh keypair/seed rather than collecting
+			 * several related keys. The counter is therefore only reset by
+			 * launch_init at the start of the next run. */
+			if (!check_cuda(cudaMemcpy(host_multi_hit_count, mem.multi_hit_count, sizeof(uint32_t), cudaMemcpyDeviceToHost), "cudaMemcpy(multi_hit_count)", cuda_err))
+			{
+				free_run_resources(mem, stream, host_results, host_multi_hits, host_multi_hit_count);
+				copy_error(error, error_len, cuda_err);
+				emit_error(callback, user_data, "cuda_error", cuda_err);
+				return -1;
+			}
+			const uint32_t hit_count = *host_multi_hit_count;
+			if (hit_count > 0)
+			{
+				const uint32_t stored = std::min<uint32_t>(hit_count, PROVANITY_CUDA_TRON_MULTI_HIT_CAPACITY);
+				if (!check_cuda(cudaMemcpy(host_multi_hits, mem.multi_hits, stored * sizeof(MultiHit), cudaMemcpyDeviceToHost), "cudaMemcpy(multi_hits)", cuda_err))
+				{
+					free_run_resources(mem, stream, host_results, host_multi_hits, host_multi_hit_count);
+					copy_error(error, error_len, cuda_err);
+					emit_error(callback, user_data, "cuda_error", cuda_err);
+					return -1;
+				}
+				for (uint32_t i = 0; i < stored; ++i)
+				{
+					const uint64_t found_attempt = attempt_base + host_multi_hits[i].id;
+					provanity_cuda_event found;
+					std::memset(&found, 0, sizeof(found));
+					found.type = PROVANITY_CUDA_EVENT_FOUND;
+					found.elapsed_sec = elapsed_seconds(start);
+					found.elapsed_ms = elapsed_milliseconds(start);
+					found.attempts = found_attempt;
+					found.score = static_cast<int32_t>(host_multi_hits[i].class_code);
+					format_offset(seed, found_attempt, found.offset);
+					hex_bytes(host_multi_hits[i].hash, 20, found.address);
+					if (callback_event(callback, user_data, found))
+					{
+						free_run_resources(mem, stream, host_results, host_multi_hits, host_multi_hit_count);
+						return 0;
+					}
+				}
+				if (hit_count > stored)
+				{
+					std::ostringstream out;
+					out << "multi-target hit buffer overflow: " << (hit_count - stored) << " hit(s) dropped this round";
+					emit_error(callback, user_data, "multi_hit_overflow", out.str());
+				}
+				free_run_resources(mem, stream, host_results, host_multi_hits, host_multi_hit_count);
+				return 0;
+			}
+		}
+
+		for (int score = kMaxScore; !multi_target && score > score_max; --score)
 		{
 			if (host_results[score].found > 0)
 			{
@@ -843,7 +963,7 @@ PROVANITY_CUDA_API int32_t PROVANITY_CUDA_CALL provanity_cuda_run(const provanit
 				hex_bytes(host_results[score].found_hash, 20, found.address);
 				if (callback_event(callback, user_data, found))
 				{
-					free_run_resources(mem, stream, host_results);
+					free_run_resources(mem, stream, host_results, host_multi_hits, host_multi_hit_count);
 					return 0;
 				}
 				break;
@@ -872,7 +992,7 @@ PROVANITY_CUDA_API int32_t PROVANITY_CUDA_CALL provanity_cuda_run(const provanit
 			progress.devices[0].hashrate = hashrate;
 			if (callback_event(callback, user_data, progress))
 			{
-				free_run_resources(mem, stream, host_results);
+				free_run_resources(mem, stream, host_results, host_multi_hits, host_multi_hit_count);
 				return 0;
 			}
 		}

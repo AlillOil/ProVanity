@@ -20,6 +20,10 @@ __constant__ uint8_t g_tron_suffix_digits[PROVANITY_CUDA_TRON_MAX_SUFFIX_LEN];
 __constant__ uint8_t g_tron_suffix_len;
 __constant__ uint64_t g_tron_suffix_mod;
 
+/* Tron multi-target class-enable mask (PROVANITY_CUDA_MODE_TRON_MULTI):
+ * bit (code - 1) per PROVANITY_CUDA_TRON_MULTI_CLASS_* code. */
+__constant__ uint8_t g_tron_multi_class_mask;
+
 __device__ __forceinline__ Felt256 secp256k1_gx()
 {
 	return {{0x16f81798, 0x59f2815b, 0x2dce28d9, 0x029bfcdb, 0xce870b07, 0x55a06295, 0xf9dcbbac, 0x79be667e}};

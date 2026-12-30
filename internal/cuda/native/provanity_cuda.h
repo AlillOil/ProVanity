@@ -47,8 +47,46 @@ enum provanity_cuda_mode
 	 * recover the trailing base58 digits, and counts the longest trailing run
 	 * matching tron_suffix_digits (index 0 = last character). No big-number
 	 * base58 division. */
-	PROVANITY_CUDA_MODE_TRON_SUFFIX = 3
+	PROVANITY_CUDA_MODE_TRON_SUFFIX = 3,
+	/* Tron multi-target collect. The kernel computes the base58check tail
+	 * value r = payload mod 58^8 per candidate (same checksum work as
+	 * TRON_SUFFIX) and classifies the trailing 8 base58 digits into vanity
+	 * classes (see PROVANITY_CUDA_TRON_MULTI_CLASS_* below) with integer
+	 * arithmetic. Every hit is appended to a device hit buffer; after the
+	 * round the host emits one FOUND event per hit (score = class code) and
+	 * stops the run, so the caller can record a single hit and restart with
+	 * a fresh keypair/seed (hits from one run share related private keys).
+	 * tron_multi_class_mask selects which classes are recorded; a candidate
+	 * matching several classes is reported once, as the rarest enabled
+	 * class it satisfies. */
+	PROVANITY_CUDA_MODE_TRON_MULTI = 4
 };
+
+/* Tron multi-target class codes, reported in the FOUND event's score field.
+ * Higher code = rarer class. The enable mask bit for a class is
+ * 1 << (code - 1) in tron_multi_class_mask. Classes, by trailing base58
+ * digits of the address:
+ *   RUN6        last 6 digits identical (any character)
+ *   AAAA4BBBB4  last 8 digits AAAABBBB with A != B
+ *   ABAB8       last 8 digits ABABABAB with A != B
+ *   RUN7        last 7 digits identical
+ *   RUN8        last 8 digits identical
+ * RUN8 implies RUN7 implies RUN6; the rarest enabled applicable class wins,
+ * so e.g. a RUN7 candidate is reported as RUN6 when RUN7 is masked off. */
+#define PROVANITY_CUDA_TRON_MULTI_CLASS_RUN6 1
+#define PROVANITY_CUDA_TRON_MULTI_CLASS_AAAA4BBBB4 2
+#define PROVANITY_CUDA_TRON_MULTI_CLASS_ABAB8 3
+#define PROVANITY_CUDA_TRON_MULTI_CLASS_RUN7 4
+#define PROVANITY_CUDA_TRON_MULTI_CLASS_RUN8 5
+#define PROVANITY_CUDA_TRON_MULTI_CLASS_MASK_ALL 0x1f
+
+/* Device hit-buffer capacity for PROVANITY_CUDA_MODE_TRON_MULTI. One round
+ * covers lane_count candidates (tens of millions at autotuned batch sizes);
+ * the commonest enabled class (RUN6) has probability 58^-5 per candidate,
+ * so a round expects well under one hit and 4096 slots is generous headroom.
+ * Hits beyond capacity are counted and reported as overflow, never written
+ * out of bounds. */
+#define PROVANITY_CUDA_TRON_MULTI_HIT_CAPACITY 4096
 
 enum provanity_cuda_event_type
 {
@@ -119,6 +157,11 @@ typedef struct provanity_cuda_config
 	uint8_t tron_prefix_levels;
 	uint8_t tron_suffix_len;
 	uint8_t tron_suffix_digits[PROVANITY_CUDA_TRON_MAX_SUFFIX_LEN];
+	/* PROVANITY_CUDA_MODE_TRON_MULTI class-enable mask; bit (code - 1) per
+	 * PROVANITY_CUDA_TRON_MULTI_CLASS_* code. Ignored by other modes. Sits
+	 * in what was tail padding, so the struct size is unchanged; the Go ABI
+	 * mirrors must still match this exact field order. */
+	uint8_t tron_multi_class_mask;
 	uint8_t tron_prefix_ladder[PROVANITY_CUDA_TRON_PREFIX_LADDER_LEN];
 } provanity_cuda_config;
 

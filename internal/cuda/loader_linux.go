@@ -527,6 +527,7 @@ func toCUDAConfig(cfg Config) (C.provanity_cuda_config, *C.char, error) {
 	for i, value := range cfg.TronSuffixDigits {
 		raw.tron_suffix_digits[i] = C.uint8_t(value)
 	}
+	raw.tron_multi_class_mask = C.uint8_t(cfg.TronMultiClassMask)
 	for i, value := range cfg.TronPrefixLadder {
 		raw.tron_prefix_ladder[i] = C.uint8_t(value)
 	}

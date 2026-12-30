@@ -31,6 +31,7 @@ func NewRootCommand() *cobra.Command {
 		newBenchCommand(),
 		newGenerateCommand(),
 		newGenerateTronCommand(),
+		newCollectTronCommand(),
 	)
 
 	return cmd

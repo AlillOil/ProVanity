@@ -30,6 +30,17 @@ struct Result
 	uint8_t found_hash[20];
 };
 
+/* One recorded hit in PROVANITY_CUDA_MODE_TRON_MULTI. `id` is the lane index
+ * within the round that produced the hit, so the candidate's private-key
+ * offset is seed + round * lane_count + id, exactly like Result.found_id.
+ * `class_code` is a PROVANITY_CUDA_TRON_MULTI_CLASS_* value. */
+struct MultiHit
+{
+	uint32_t id;
+	uint32_t class_code;
+	uint8_t hash[20];
+};
+
 struct SeedWords
 {
 	uint64_t x;

@@ -63,6 +63,16 @@ provanity generate-tron --pattern prefix:ABC  # address starts with TABC…
 provanity generate-tron --pattern suffix:xyz  # address ends with …xyz
 ```
 
+Collect Tron vanity wallets across suffix classes at once (any 6+ identical
+trailing characters, `ABABABAB`, `AAAABBBB`). Each recorded hit comes from a
+fresh keypair/seed segment, so recorded private keys are mutually unrelated.
+Results append to a local file as `address private-key class` lines; private
+keys are never printed to the console. Press Ctrl+C to stop.
+
+```bash
+provanity collect-tron --output collect-tron.txt
+```
+
 Run benchmark:
 
 ```bash

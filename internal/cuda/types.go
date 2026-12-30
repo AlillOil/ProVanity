@@ -3,7 +3,7 @@ package cuda
 import "github.com/woomai/provanity/internal/gpu"
 
 const MaxDevices = 16
-const cudaBackendVersion = "provanity-cuda/3"
+const cudaBackendVersion = "provanity-cuda/4"
 
 // PatternLen matches PROVANITY_CUDA_PATTERN_LEN in the CUDA backend ABI.
 const PatternLen = 40
@@ -30,6 +30,24 @@ const (
 	ModePattern    Mode = 1
 	ModeTronPrefix Mode = 2
 	ModeTronSuffix Mode = 3
+	// ModeTronMulti records every candidate whose trailing 8 base58 digits
+	// form a vanity class (see TronMultiClass* codes); each hit is reported
+	// as a FoundEvent with Score set to the class code, and the run stops
+	// after the first round containing hits.
+	ModeTronMulti Mode = 4
+)
+
+// Tron multi-target class codes, mirroring PROVANITY_CUDA_TRON_MULTI_CLASS_*
+// in provanity_cuda.h. Higher code = rarer class; the enable-mask bit for a
+// class is 1 << (code - 1).
+const (
+	TronMultiClassRun6        = 1 // last 6 digits identical
+	TronMultiClassAAAA4BBBB4  = 2 // last 8 digits AAAABBBB, A != B
+	TronMultiClassABAB8       = 3 // last 8 digits ABABABAB, A != B
+	TronMultiClassRun7        = 4 // last 7 digits identical
+	TronMultiClassRun8        = 5 // last 8 digits identical
+	TronMultiClassMaskAll    = 0x1f
+	TronMultiHitCapacity     = 4096
 )
 
 type Config struct {
@@ -59,6 +77,9 @@ type Config struct {
 	TronSuffixLen    byte
 	TronSuffixDigits [TronMaxSuffixLen]byte
 	TronSuffixMod    uint64
+	// ModeTronMulti: class-enable mask, bit (code - 1) per TronMultiClass*
+	// code. Must be non-zero in that mode; ignored by other modes.
+	TronMultiClassMask byte
 }
 
 type EmitFunc func(gpu.Event) bool
