@@ -271,7 +271,7 @@ func recordCollectHit(out *os.File, keypair provanitycrypto.KeyPair, hit gpu.Fou
 		return "", "", err
 	}
 	if got := classifyTronMultiSuffix(address, mask); got != hit.Score {
-		return "", "", fmt.Errorf("内核报告 %s 的类别为 %d，但 Go 分类结果为 %d；不予记录", hit.Score, address, got)
+		return "", "", fmt.Errorf("内核报告 %s 的类别为 %d，但 Go 分类结果为 %d；不予记录", address, hit.Score, got)
 	}
 	className := collectClassName(hit.Score)
 	line := fmt.Sprintf("%s %s %s\n", address, hex.EncodeToString(finalized.PrivateKey), className)
