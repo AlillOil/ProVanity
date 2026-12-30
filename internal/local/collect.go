@@ -52,17 +52,21 @@ type CollectOptions struct {
 	ProgressIntervalMS int
 }
 
+// capFor returns the recording cap for a class: a positive option value is
+// the cap, a negative value means unlimited, and zero selects the default
+// (20 for run6, 5 for every other class).
 func (opts CollectOptions) capFor(code int) int {
+	value, fallback := opts.MaxPerClass, 5
 	if code == cuda.TronMultiClassRun6 {
-		if opts.MaxRun6 > 0 {
-			return opts.MaxRun6
-		}
-		return 20
+		value, fallback = opts.MaxRun6, 20
 	}
-	if opts.MaxPerClass > 0 {
-		return opts.MaxPerClass
+	if value < 0 {
+		return int(^uint(0) >> 1) // unlimited
 	}
-	return 5
+	if value > 0 {
+		return value
+	}
+	return fallback
 }
 
 // CollectEvent is emitted for segment starts, progress, recorded hits, and

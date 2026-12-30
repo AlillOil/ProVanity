@@ -36,8 +36,8 @@ func newCollectTronCommand() *cobra.Command {
 			defer stopSignals()
 
 			out := cmd.OutOrStdout()
-			fmt.Fprintf(out, "正在收集 Tron 靓号后缀：run6（上限 %d 个），aaaa4bbbb4/abab8/run7/run8（每类上限 %d 个）\n",
-				capOrDefault(maxRun6, 20), capOrDefault(maxPerClass, 5))
+			fmt.Fprintf(out, "正在收集 Tron 靓号后缀：run6（上限 %s），aaaa4bbbb4/abab8/run7/run8（每类上限 %s）\n",
+				capLabel(maxRun6, 20), capLabel(maxPerClass, 5))
 			fmt.Fprintf(out, "结果追加写入 %s（每行：地址、私钥、类别）；按 Ctrl+C 停止\n", output)
 
 			var lastProgress time.Time
@@ -79,18 +79,21 @@ func newCollectTronCommand() *cobra.Command {
 
 	cmd.Flags().StringVar(&output, "output", "", "追加写入已记录的地址/私钥/类别行的文件（必填）")
 	cmd.Flags().StringVar(&devices, "devices", "all", "CUDA 设备编号（仅支持单 GPU；all = 第一块设备）")
-	cmd.Flags().IntVar(&maxPerClass, "max-per-class", 0, "aaaa4bbbb4/abab8/run7/run8 每类的上限（默认 5）")
-	cmd.Flags().IntVar(&maxRun6, "max-run6", 0, "run6 命中的上限（默认 20）")
+	cmd.Flags().IntVar(&maxPerClass, "max-per-class", 0, "aaaa4bbbb4/abab8/run7/run8 每类的上限（默认 5，-1 = 不限）")
+	cmd.Flags().IntVar(&maxRun6, "max-run6", 0, "run6 命中的上限（默认 20，-1 = 不限）")
 	cmd.Flags().IntVar(&maxTotal, "max-total", 0, "记录命中总数达到此数后停止（0 = 不限总数）")
 	_ = cmd.MarkFlagRequired("output")
 	return cmd
 }
 
-func capOrDefault(value, fallback int) int {
-	if value > 0 {
-		return value
+func capLabel(value, fallback int) string {
+	if value < 0 {
+		return "不限"
 	}
-	return fallback
+	if value > 0 {
+		return fmt.Sprintf("%d 个", value)
+	}
+	return fmt.Sprintf("%d 个", fallback)
 }
 
 func formatCollectCounts(counts map[string]int) string {
