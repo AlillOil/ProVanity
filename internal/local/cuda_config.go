@@ -25,10 +25,10 @@ func cudaConfig(opts Options, keypair provanitycrypto.KeyPair) (cuda.Config, err
 		// matched-character count (graded progress, no base58/SHA per candidate).
 		los, his, ok := provanitycrypto.TronPrefixLadder(opts.Pattern.Value)
 		if !ok || len(los) == 0 {
-			return cuda.Config{}, fmt.Errorf("Tron prefix %q is not a reachable address prefix", opts.Pattern.Value)
+			return cuda.Config{}, fmt.Errorf("Tron 前缀 %q 不是可达的地址前缀", opts.Pattern.Value)
 		}
 		if len(los) > cuda.TronMaxPrefixLevels {
-			return cuda.Config{}, fmt.Errorf("Tron prefix has %d levels, exceeds %d", len(los), cuda.TronMaxPrefixLevels)
+			return cuda.Config{}, fmt.Errorf("Tron 前缀有 %d 级，超过上限 %d", len(los), cuda.TronMaxPrefixLevels)
 		}
 		cfg.Mode = cuda.ModeTronPrefix
 		cfg.StopScore = byte(opts.Pattern.TargetScore())
@@ -46,7 +46,7 @@ func cudaConfig(opts Options, keypair provanitycrypto.KeyPair) (cuda.Config, err
 		value := opts.Pattern.Value
 		n := len(value)
 		if n == 0 || n > cuda.TronMaxSuffixLen {
-			return cuda.Config{}, fmt.Errorf("Tron suffix length %d is out of range (1..%d)", n, cuda.TronMaxSuffixLen)
+			return cuda.Config{}, fmt.Errorf("Tron 后缀长度 %d 超出范围（1..%d）", n, cuda.TronMaxSuffixLen)
 		}
 		cfg.Mode = cuda.ModeTronSuffix
 		cfg.StopScore = byte(opts.Pattern.TargetScore())
@@ -55,14 +55,14 @@ func cudaConfig(opts Options, keypair provanitycrypto.KeyPair) (cuda.Config, err
 		for i := 0; i < n; i++ {
 			idx := provanitycrypto.Base58Index(value[n-1-i])
 			if idx < 0 {
-				return cuda.Config{}, fmt.Errorf("Tron suffix has invalid base58 character %q", value[n-1-i])
+				return cuda.Config{}, fmt.Errorf("Tron 后缀含有无效的 Base58 字符 %q", value[n-1-i])
 			}
 			cfg.TronSuffixDigits[i] = byte(idx)
 			mod *= 58
 		}
 		cfg.TronSuffixMod = mod
 	case opts.Wallet == WalletTron:
-		return cuda.Config{}, fmt.Errorf("Tron only supports prefix or suffix mode")
+		return cuda.Config{}, fmt.Errorf("Tron 仅支持前缀或后缀模式")
 	case opts.Pattern.Kind == vanity.PatternPattern:
 		cfg.Mode = cuda.ModePattern
 		// Each nibble position is either a target value 0..15 or
@@ -84,7 +84,7 @@ func cudaConfig(opts Options, keypair provanitycrypto.KeyPair) (cuda.Config, err
 		cfg.Pattern[0] = patternNibble(opts.Pattern.Value[0])
 		cfg.StopScore = byte(opts.Pattern.TargetScore())
 	default:
-		return cuda.Config{}, fmt.Errorf("unsupported CUDA pattern kind %q", opts.Pattern.Kind)
+		return cuda.Config{}, fmt.Errorf("不支持的 CUDA 模式类型 %q", opts.Pattern.Kind)
 	}
 	return cfg, nil
 }

@@ -92,7 +92,7 @@ type CollectEmitFunc func(CollectEvent)
 // same round, which would be related to the recorded key.
 func CollectTron(ctx context.Context, opts CollectOptions, emit CollectEmitFunc) error {
 	if opts.OutputPath == "" {
-		return fmt.Errorf("output path is required")
+		return fmt.Errorf("必须指定输出路径")
 	}
 	if opts.ProgressIntervalMS <= 0 {
 		opts.ProgressIntervalMS = 1000
@@ -104,18 +104,18 @@ func CollectTron(ctx context.Context, opts CollectOptions, emit CollectEmitFunc)
 		opts.DeviceIDs = []int{0}
 	}
 	if len(opts.DeviceIDs) > 1 {
-		return fmt.Errorf("collect-tron supports a single GPU, got %d device ids", len(opts.DeviceIDs))
+		return fmt.Errorf("collect-tron 仅支持单块 GPU，但传入了 %d 个设备编号", len(opts.DeviceIDs))
 	}
 	params := collectCUDAParams(ctx, opts.DeviceIDs)
 
 	if dir := filepath.Dir(opts.OutputPath); dir != "" && dir != "." {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return fmt.Errorf("create output directory: %w", err)
+			return fmt.Errorf("创建输出目录失败：%w", err)
 		}
 	}
 	out, err := os.OpenFile(opts.OutputPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
-		return fmt.Errorf("open output file: %w", err)
+		return fmt.Errorf("打开输出文件失败：%w", err)
 	}
 	defer out.Close()
 	// Best effort: tighten permissions on a pre-existing file. On Windows
@@ -157,7 +157,7 @@ func CollectTron(ctx context.Context, opts CollectOptions, emit CollectEmitFunc)
 
 		keypair, err := provanitycrypto.GenerateKeyPair()
 		if err != nil {
-			return fmt.Errorf("generate initial keypair: %w", err)
+			return fmt.Errorf("生成初始密钥对失败：%w", err)
 		}
 		cfg := cuda.Config{
 			PublicKeyHex:       hex.EncodeToString(keypair.PublicKey),
@@ -173,7 +173,7 @@ func CollectTron(ctx context.Context, opts CollectOptions, emit CollectEmitFunc)
 				Kind:    "segment",
 				Segment: segment,
 				Counts:  emitCounts(),
-				Message: fmt.Sprintf("batch_multiple=%d work_size=%d", params.BatchMultiple, params.WorkSize),
+				Message: fmt.Sprintf("批次倍数=%d 工作量=%d", params.BatchMultiple, params.WorkSize),
 			})
 		}
 
@@ -192,7 +192,7 @@ func CollectTron(ctx context.Context, opts CollectOptions, emit CollectEmitFunc)
 				if e.Code == "multi_hit_overflow" {
 					overflow = e.Message
 				} else {
-					runErr = fmt.Errorf("cuda error %s: %s", e.Code, e.Message)
+					runErr = fmt.Errorf("CUDA 错误 %s：%s", e.Code, e.Message)
 					return true
 				}
 			}
@@ -212,7 +212,7 @@ func CollectTron(ctx context.Context, opts CollectOptions, emit CollectEmitFunc)
 			if err != nil {
 				return err
 			}
-			return fmt.Errorf("cuda search stopped without any hit")
+			return fmt.Errorf("CUDA 搜索已停止，未命中任何结果")
 		}
 
 		// Record only the rarest hit of the round; the rest share this
@@ -250,15 +250,15 @@ func CollectTron(ctx context.Context, opts CollectOptions, emit CollectEmitFunc)
 func recordCollectHit(out *os.File, keypair provanitycrypto.KeyPair, hit gpu.FoundEvent, mask byte) (string, string, error) {
 	offset, err := hex.DecodeString(hit.Offset)
 	if err != nil {
-		return "", "", fmt.Errorf("decode cuda offset: %w", err)
+		return "", "", fmt.Errorf("解码 CUDA 偏移量失败：%w", err)
 	}
 	addressBytes, err := hex.DecodeString(hit.Address)
 	if err != nil {
-		return "", "", fmt.Errorf("decode cuda address: %w", err)
+		return "", "", fmt.Errorf("解码 CUDA 地址失败：%w", err)
 	}
 	finalized, err := provanitycrypto.Finalize(keypair.PrivateKey, offset, addressBytes)
 	if err != nil {
-		return "", "", fmt.Errorf("finalize split key: %w", err)
+		return "", "", fmt.Errorf("合成拆分密钥失败：%w", err)
 	}
 	defer wipe(finalized.PrivateKey)
 
@@ -267,15 +267,15 @@ func recordCollectHit(out *os.File, keypair provanitycrypto.KeyPair, hit gpu.Fou
 		return "", "", err
 	}
 	if got := classifyTronMultiSuffix(address, mask); got != hit.Score {
-		return "", "", fmt.Errorf("kernel reported class %d for %s but Go classification gives %d; not recording", hit.Score, address, got)
+		return "", "", fmt.Errorf("内核报告 %s 的类别为 %d，但 Go 分类结果为 %d；不予记录", hit.Score, address, got)
 	}
 	className := collectClassName(hit.Score)
 	line := fmt.Sprintf("%s %s %s\n", address, hex.EncodeToString(finalized.PrivateKey), className)
 	if _, err := out.WriteString(line); err != nil {
-		return "", "", fmt.Errorf("append output file: %w", err)
+		return "", "", fmt.Errorf("追加写入输出文件失败：%w", err)
 	}
 	if err := out.Sync(); err != nil {
-		return "", "", fmt.Errorf("sync output file: %w", err)
+		return "", "", fmt.Errorf("同步输出文件失败：%w", err)
 	}
 	return address, className, nil
 }

@@ -59,7 +59,7 @@ type BenchmarkEmitFunc func(BenchmarkEvent)
 
 func Benchmark(ctx context.Context, opts BenchmarkOptions, emit BenchmarkEmitFunc) (BenchmarkResult, error) {
 	if opts.Duration <= 0 {
-		return BenchmarkResult{}, fmt.Errorf("benchmark duration must be positive")
+		return BenchmarkResult{}, fmt.Errorf("基准测试时长必须为正数")
 	}
 
 	paramSource := "default"
@@ -114,7 +114,7 @@ func runBenchmarkFixed(ctx context.Context, opts BenchmarkOptions, emit Benchmar
 
 	keypair, err := provanitycrypto.GenerateKeyPair()
 	if err != nil {
-		return BenchmarkResult{}, fmt.Errorf("generate benchmark keypair: %w", err)
+		return BenchmarkResult{}, fmt.Errorf("生成基准测试密钥对失败：%w", err)
 	}
 
 	cfg := cuda.Config{
@@ -168,7 +168,7 @@ func runBenchmarkFixed(ctx context.Context, opts BenchmarkOptions, emit Benchmar
 			}
 			return benchmarkWindowElapsed(firstProgress, lastProgress, firstProgressTime) >= opts.Duration
 		case gpu.ErrorEvent:
-			runErr = fmt.Errorf("cuda benchmark error %s: %s", e.Code, e.Message)
+			runErr = fmt.Errorf("CUDA 基准测试错误 %s：%s", e.Code, e.Message)
 			return true
 		}
 		return false
@@ -180,7 +180,7 @@ func runBenchmarkFixed(ctx context.Context, opts BenchmarkOptions, emit Benchmar
 		return BenchmarkResult{}, err
 	}
 	if samples == 0 {
-		return BenchmarkResult{}, fmt.Errorf("cuda benchmark stopped before reporting progress")
+		return BenchmarkResult{}, fmt.Errorf("CUDA 基准测试在报告进度前已停止")
 	}
 	result := benchmarkResult(opts.Duration, firstProgressTime, firstProgress, readyDevices, lastProgress, samples, peakHashrate)
 	result.Abandoned = abandoned

@@ -26,7 +26,7 @@ type DashboardOptions struct {
 	Devices string
 	// TargetScore is the number of fixed characters the pattern requires and
 	// ScoreBase the address alphabet size (16 for hex, 58 for Base58). Together
-	// they drive the STATS "target" chance estimate, independent of any
+	// they drive the STATS "目标概率" chance estimate, independent of any
 	// candidate found so far.
 	TargetScore int
 	ScoreBase   int
@@ -99,7 +99,7 @@ func RunDashboard(ctx context.Context, opts DashboardOptions, run RunFunc) (loca
 		done:         done,
 		doneSink:     done,
 		cancel:       cancel,
-		status:       "warming up the CUDA backend",
+		status:       "正在预热 CUDA 后端",
 		progressByID: make(map[int]gpu.Device),
 		startedAt:    time.Now(),
 		spinner:      sp,
@@ -198,7 +198,7 @@ func (m dashboardModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "ctrl+c", "q":
 			if !m.completed && !m.stopping {
 				m.stopping = true
-				m.status = "stopping CUDA — preserving the best candidate so far"
+				m.status = "正在停止 CUDA——保留目前的最佳候选"
 				m.cancel()
 				return m, nil
 			}
@@ -206,7 +206,7 @@ func (m dashboardModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "p":
 			if !m.completed && !m.stopping {
 				m.stopping = true
-				m.status = "stop requested — preserving the best candidate so far"
+				m.status = "已请求停止——保留目前的最佳候选"
 				m.cancel()
 			}
 			return m, nil
@@ -219,10 +219,10 @@ func (m dashboardModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "c":
 			text := m.copyText()
 			if text == "" {
-				m.status = "nothing to copy yet"
+				m.status = "暂无可复制的内容"
 				return m, nil
 			}
-			m.status = "copied latest address via OSC52"
+			m.status = "已通过 OSC52 复制最新地址"
 			return m, tea.Printf("%s", osc52.New(text))
 		}
 	case spinner.TickMsg:
@@ -268,18 +268,18 @@ func (m *dashboardModel) applyEvent(event local.RunEvent) {
 			m.candidates = m.candidates[:8]
 		}
 		if event.Candidate.Matched {
-			m.status = "target reached — verifying the key locally"
+			m.status = "已达到目标——正在本地验证密钥"
 		} else {
-			m.status = fmt.Sprintf("score improved to %s — verifying", formatDashboardScore(event.Candidate.Score, event.Candidate.TargetScore))
+			m.status = fmt.Sprintf("分数提升至 %s——正在验证", formatDashboardScore(event.Candidate.Score, event.Candidate.TargetScore))
 		}
 	}
 	if event.Result != nil {
 		m.searchStarted = true
 		m.result = *event.Result
 		if event.Result.Partial {
-			m.status = "best partial candidate verified locally"
+			m.status = "最佳部分候选已在本地验证"
 		} else {
-			m.status = "target reached and verified locally"
+			m.status = "已达到目标并在本地验证通过"
 		}
 	}
 	if event.GPUEvent == nil {
@@ -289,7 +289,7 @@ func (m *dashboardModel) applyEvent(event local.RunEvent) {
 	switch e := event.GPUEvent.(type) {
 	case gpu.ReadyEvent:
 		m.devices = e.Devices
-		m.status = "GPU ready — building tables, first batch"
+		m.status = "GPU 已就绪——正在建表并运行第一批"
 	case gpu.PhaseEvent:
 		m.status = e.Message
 	case gpu.ProgressEvent:
@@ -302,15 +302,15 @@ func (m *dashboardModel) applyEvent(event local.RunEvent) {
 			m.progressByID[device.ID] = device
 		}
 		if m.status == "" ||
-			strings.HasPrefix(m.status, "GPU ready") ||
-			strings.HasPrefix(m.status, "warming") ||
-			strings.HasPrefix(m.status, "CUDA params selected") ||
+			strings.HasPrefix(m.status, "GPU 已就绪") ||
+			strings.HasPrefix(m.status, "正在预热") ||
+			strings.HasPrefix(m.status, "CUDA 参数已选定") ||
 			isPhaseStatus(m.status) {
 			m.status = m.searchStatus()
 		}
 	case gpu.FoundEvent:
 		m.searchStarted = true
-		m.status = "GPU found candidate " + shortAddress(e.Address)
+		m.status = "GPU 找到候选 " + shortAddress(e.Address)
 	case gpu.ErrorEvent:
 		m.status = e.Message
 	}
@@ -374,21 +374,21 @@ func (m dashboardModel) headerView(width int) string {
 	var statusBadge string
 	switch {
 	case m.completed && m.err != nil && m.result.Address == "":
-		statusBadge = Badge(" ERROR ", "#0B0B14", string(RedColor()))
+		statusBadge = Badge(" 错误 ", "#0B0B14", string(RedColor()))
 	case m.completed && m.result.Partial:
-		statusBadge = Badge(" STOPPED ", "#0B0B14", string(YellowColor()))
+		statusBadge = Badge(" 已停止 ", "#0B0B14", string(YellowColor()))
 	case m.completed && m.result.Address != "":
-		statusBadge = Badge(" MATCHED ", "#0B0B14", string(GreenColor()))
+		statusBadge = Badge(" 已匹配 ", "#0B0B14", string(GreenColor()))
 	case m.stopping:
-		statusBadge = Badge(" STOPPING ", "#0B0B14", string(YellowColor()))
+		statusBadge = Badge(" 停止中 ", "#0B0B14", string(YellowColor()))
 	case m.warmingUp():
-		statusBadge = m.spinner.View() + " " + YellowStyle.Render("WARMING UP")
+		statusBadge = m.spinner.View() + " " + YellowStyle.Render("预热中")
 	case m.isAutotuning():
-		statusBadge = m.spinner.View() + " " + YellowStyle.Render("AUTOTUNING")
+		statusBadge = m.spinner.View() + " " + YellowStyle.Render("自动调优中")
 	case m.progress.HashrateUncertain:
-		statusBadge = m.spinner.View() + " " + YellowStyle.Render("SEARCHING*")
+		statusBadge = m.spinner.View() + " " + YellowStyle.Render("搜索中*")
 	default:
-		statusBadge = m.spinner.View() + " " + AccentStyle.Render("SEARCHING")
+		statusBadge = m.spinner.View() + " " + AccentStyle.Render("搜索中")
 	}
 
 	innerWidth := width - 4
@@ -399,7 +399,7 @@ func (m dashboardModel) headerView(width int) string {
 		lipgloss.NewStyle().Width(innerWidth/2).Render(Logo()),
 		lipgloss.NewStyle().Width(innerWidth-innerWidth/2).Align(lipgloss.Right).Render(statusBadge),
 	)
-	meta := fmt.Sprintf("pattern %s  ·  devices %s", m.opts.Pattern, m.opts.Devices)
+	meta := fmt.Sprintf("模式 %s  ·  设备 %s", m.opts.Pattern, m.opts.Devices)
 	metaRow := MutedStyle.Render(truncate(meta, innerWidth))
 	return Panel("", topRow+"\n"+metaRow, width, AccentColor())
 }
@@ -410,10 +410,10 @@ func (m dashboardModel) statsView(width int) string {
 		peakHashrate = m.progress.Hashrate
 	}
 	rows := []string{
-		statsRow("current", formatHashrate(m.progress.Hashrate)+tuningMarker(m.progress.HashrateUncertain)),
-		statsRow("peak", formatHashrate(peakHashrate)+tuningMarker(m.progress.HashrateUncertain)),
-		statsRow("elapsed", formatDuration(m.progress.ElapsedSec)),
-		statsRow("attempts", formatCount(m.progress.Attempts)),
+		statsRow("当前速度", formatHashrate(m.progress.Hashrate)+tuningMarker(m.progress.HashrateUncertain)),
+		statsRow("峰值速度", formatHashrate(peakHashrate)+tuningMarker(m.progress.HashrateUncertain)),
+		statsRow("已用时间", formatDuration(m.progress.ElapsedSec)),
+		statsRow("尝试次数", formatCount(m.progress.Attempts)),
 	}
 	if row, ok := m.targetChanceRow(); ok {
 		rows = append(rows, row)
@@ -421,7 +421,7 @@ func (m dashboardModel) statsView(width int) string {
 	if tuning := m.tuningStatsRows(); len(tuning) > 0 {
 		rows = append(rows, tuning...)
 	}
-	return Panel("STATS", strings.Join(rows, "\n"), width, AccentColor())
+	return Panel("统计", strings.Join(rows, "\n"), width, AccentColor())
 }
 
 func (m dashboardModel) isAutotuning() bool {
@@ -440,15 +440,15 @@ func (m dashboardModel) searchStatus() string {
 		return m.tuningStatus()
 	}
 	if m.progress.HashrateUncertain {
-		return "searching with provisional CUDA params"
+		return "正在使用临时 CUDA 参数搜索"
 	}
 	if m.tuning.State == local.TuningStateSelected {
 		if params := formatCUDAParams(m.tuning.Params); params != "" {
-			return "searching with tuned CUDA params: " + params
+			return "正在使用调优后的 CUDA 参数搜索：" + params
 		}
-		return "searching with tuned CUDA params"
+		return "正在使用调优后的 CUDA 参数搜索"
 	}
-	return "searching"
+	return "正在搜索"
 }
 
 func (m dashboardModel) tuningStatus() string {
@@ -457,26 +457,26 @@ func (m dashboardModel) tuningStatus() string {
 		stage := formatTuningStage(m.tuning)
 		params := formatCUDAParams(m.tuning.Params)
 		if stage != "" && params != "" {
-			return fmt.Sprintf("autotuning CUDA params: %s %s", stage, params)
+			return fmt.Sprintf("正在自动调优 CUDA 参数：%s %s", stage, params)
 		}
 		if stage != "" {
-			return "autotuning CUDA params: " + stage
+			return "正在自动调优 CUDA 参数：" + stage
 		}
-		return "autotuning CUDA params"
+		return "正在自动调优 CUDA 参数"
 	case local.TuningStateSelected:
 		params := formatCUDAParams(m.tuning.Params)
 		if m.tuning.Hashrate > 0 && params != "" {
-			return fmt.Sprintf("CUDA params selected: %s at %s", params, formatHashrate(m.tuning.Hashrate))
+			return fmt.Sprintf("CUDA 参数已选定：%s，速度 %s", params, formatHashrate(m.tuning.Hashrate))
 		}
 		if params != "" {
-			return "CUDA params selected: " + params
+			return "CUDA 参数已选定：" + params
 		}
-		return "CUDA params selected"
+		return "CUDA 参数已选定"
 	case local.TuningStateDefault:
 		if params := formatCUDAParams(m.tuning.Params); params != "" {
-			return "searching with baseline CUDA params: " + params
+			return "正在使用基准 CUDA 参数搜索：" + params
 		}
-		return "searching with baseline CUDA params"
+		return "正在使用基准 CUDA 参数搜索"
 	default:
 		return m.status
 	}
@@ -484,7 +484,7 @@ func (m dashboardModel) tuningStatus() string {
 
 func (m dashboardModel) tuningStatsRows() []string {
 	paramsRow := func(value string) string {
-		row := statsRow("params", value)
+		row := statsRow("参数设置", value)
 		if m.progress.HashrateUncertain {
 			row += " " + DimStyle.Render("("+m.hashrateUncertainNote()+")")
 		}
@@ -492,7 +492,7 @@ func (m dashboardModel) tuningStatsRows() []string {
 	}
 	switch m.tuning.State {
 	case local.TuningStateActive:
-		rows := []string{statsRow("tuning", formatTuningStage(m.tuning))}
+		rows := []string{statsRow("调优阶段", formatTuningStage(m.tuning))}
 		if params := formatCUDAParams(m.tuning.Params); params != "" {
 			rows = append(rows, paramsRow(params))
 		}
@@ -507,7 +507,7 @@ func (m dashboardModel) tuningStatsRows() []string {
 		}
 	}
 	if m.progress.HashrateUncertain {
-		return []string{paramsRow("provisional")}
+		return []string{paramsRow("临时参数")}
 	}
 	return nil
 }
@@ -515,11 +515,11 @@ func (m dashboardModel) tuningStatsRows() []string {
 func (m dashboardModel) hashrateUncertainNote() string {
 	switch m.tuning.State {
 	case local.TuningStateActive:
-		return "autotuning CUDA params; speed may change"
+		return "正在自动调优 CUDA 参数；速度可能变化"
 	case local.TuningStateDefault:
-		return "baseline CUDA params; speed may be below tuned"
+		return "基准 CUDA 参数；速度可能低于调优后"
 	default:
-		return "CUDA params not finalized; speed may change"
+		return "CUDA 参数尚未确定；速度可能变化"
 	}
 }
 
@@ -547,8 +547,8 @@ func statsRow(label, value string) string {
 
 func (m dashboardModel) bestView(width int) string {
 	if m.result.Address == "" && len(m.candidates) == 0 {
-		body := DimStyle.Render("no candidate yet — keep waiting")
-		return Panel("BEST", body, width, PinkColor())
+		body := DimStyle.Render("暂无候选——请继续等待")
+		return Panel("最佳候选", body, width, PinkColor())
 	}
 
 	var (
@@ -577,27 +577,27 @@ func (m dashboardModel) bestView(width int) string {
 	var label string
 	switch {
 	case isMatched:
-		label = GreenStyle.Render("● matched")
+		label = GreenStyle.Render("● 已匹配")
 	case isPartial:
-		label = YellowStyle.Render("● partial")
+		label = YellowStyle.Render("● 部分匹配")
 	default:
-		label = PinkStyle.Render("● candidate")
+		label = PinkStyle.Render("● 候选")
 	}
 
 	rows := []string{
-		label + "  " + MutedStyle.Render("score") + " " + StrongStyle.Bold(true).Render(formatDashboardScore(score, target)),
-		MutedStyle.Render(padRightTUI("address", 10)) + " " + StrongStyle.Render(address),
+		label + "  " + MutedStyle.Render("分数") + " " + StrongStyle.Bold(true).Render(formatDashboardScore(score, target)),
+		MutedStyle.Render(padRightTUI("地址", 10)) + " " + StrongStyle.Render(address),
 	}
 	if bestElapsed > 0 {
-		rows = append(rows, MutedStyle.Render(padRightTUI("elapsed", 10))+" "+StrongStyle.Render(formatDuration(bestElapsed)))
+		rows = append(rows, MutedStyle.Render(padRightTUI("已用时间", 10))+" "+StrongStyle.Render(formatDuration(bestElapsed)))
 	}
 	if avgRate := m.bestAverageHashrate(); avgRate > 0 {
-		rows = append(rows, MutedStyle.Render(padRightTUI("avg rate", 10))+" "+StrongStyle.Render(formatHashrateFloat(avgRate)))
+		rows = append(rows, MutedStyle.Render(padRightTUI("平均速度", 10))+" "+StrongStyle.Render(formatHashrateFloat(avgRate)))
 	}
 	if luck := m.bestLuck(); luck != "" {
-		rows = append(rows, MutedStyle.Render(padRightTUI("luck", 10))+" "+StrongStyle.Render(luck))
+		rows = append(rows, MutedStyle.Render(padRightTUI("运气指数", 10))+" "+StrongStyle.Render(luck))
 	}
-	return Panel("BEST", strings.Join(rows, "\n"), width, PinkColor())
+	return Panel("最佳候选", strings.Join(rows, "\n"), width, PinkColor())
 }
 
 func (m dashboardModel) bestAverageHashrate() float64 {
@@ -621,7 +621,7 @@ func (m dashboardModel) bestLuck() string {
 	return ""
 }
 
-// targetChanceRow renders the STATS "target" entry: the chance of having matched
+// targetChanceRow renders the STATS "目标概率" entry: the chance of having matched
 // the full pattern, based on the target length and the current hashrate (not on
 // any candidate found so far). A 0→100% progress bar tracks the live cumulative
 // chance of a hit by now; the line beneath it forecasts the next laddered
@@ -632,11 +632,11 @@ func (m dashboardModel) targetChanceRow() (string, bool) {
 	if m.opts.TargetScore <= 0 {
 		return "", false
 	}
-	label := MutedStyle.Render(padRightTUI("target", 10))
+	label := MutedStyle.Render(padRightTUI("目标概率", 10))
 	// While autotuning, the hashrate swings between probe candidates, so an
 	// estimate would jitter wildly; hold off until there is a real reading.
 	if m.isAutotuning() || m.progress.Hashrate == 0 {
-		return label + " " + DimStyle.Render("estimating…"), true
+		return label + " " + DimStyle.Render("估算中…"), true
 	}
 	base := m.opts.ScoreBase
 	if base <= 1 {
@@ -656,19 +656,19 @@ func (m dashboardModel) targetChanceRow() (string, bool) {
 	// Past the final milestone the bar's live chance is the headline figure, so a
 	// single line suffices; the milestone ladder adds a forecast line beneath.
 	if chance.Reached {
-		text := estimate.FormatChance(chance.Probability) + " chance by now" + marker
+		text := estimate.FormatChance(chance.Probability) + "（当前累计命中概率）" + marker
 		return label + " " + bar + " " + StrongStyle.Bold(true).Render(text), true
 	}
 	line1 := label + " " + bar + " " + StrongStyle.Bold(true).Render(estimate.FormatChance(chance.Current))
-	forecast := fmt.Sprintf("%s chance in %s%s", estimate.FormatChance(chance.Probability), estimate.FormatDuration(chance.Remaining), marker)
+	forecast := fmt.Sprintf("%s 概率预计在 %s 后达到%s", estimate.FormatChance(chance.Probability), estimate.FormatDuration(chance.Remaining), marker)
 	line2 := MutedStyle.Render(padRightTUI("", 10)) + " " + DimStyle.Render(forecast)
 	return line1 + "\n" + line2, true
 }
 
 func (m dashboardModel) devicesView(width int) string {
 	if len(m.devices) == 0 {
-		body := m.spinner.View() + " " + DimStyle.Render("probing CUDA devices…")
-		return Panel("DEVICES", body, width, AccentColor())
+		body := m.spinner.View() + " " + DimStyle.Render("正在探测 CUDA 设备…")
+		return Panel("设备", body, width, AccentColor())
 	}
 	rows := make([]string, 0, len(m.devices))
 	for _, device := range m.devices {
@@ -686,25 +686,25 @@ func (m dashboardModel) devicesView(width int) string {
 			TealStyle.Render(formatHashrate(rate)+tuningMarker(m.progress.HashrateUncertain))
 		rows = append(rows, row)
 	}
-	return Panel("DEVICES", strings.Join(rows, "\n"), width, AccentColor())
+	return Panel("设备", strings.Join(rows, "\n"), width, AccentColor())
 }
 
 func (m dashboardModel) candidatesView(width int) string {
 	if len(m.candidates) == 0 {
-		body := DimStyle.Render("no candidates yet")
-		return Panel("CANDIDATES", body, width, PinkColor())
+		body := DimStyle.Render("暂无候选")
+		return Panel("候选列表", body, width, PinkColor())
 	}
 	rows := make([]string, 0, len(m.candidates))
 	for _, candidate := range m.candidates {
 		marker := PinkStyle.Render("●")
-		state := "improved"
+		state := "已提升"
 		if candidate.Matched {
 			marker = GreenStyle.Render("●")
-			state = "matched "
+			state = "已匹配"
 		}
 		row := marker + " " +
 			MutedStyle.Render(padRightTUI(state, 9)) + " " +
-			MutedStyle.Render("score") + " " +
+			MutedStyle.Render("分数") + " " +
 			StrongStyle.Bold(true).Render(padRightTUI(formatDashboardScore(candidate.Score, candidate.TargetScore), 6)) + " " +
 			StrongStyle.Render(shortAddress(candidate.Address))
 		if meta := candidateMeta(candidate); meta != "" {
@@ -712,16 +712,16 @@ func (m dashboardModel) candidatesView(width int) string {
 		}
 		rows = append(rows, row)
 	}
-	return Panel("CANDIDATES", strings.Join(rows, "\n"), width, PinkColor())
+	return Panel("候选列表", strings.Join(rows, "\n"), width, PinkColor())
 }
 
 func candidateMeta(candidate local.Candidate) string {
 	parts := []string{}
 	if candidate.ElapsedSec > 0 {
-		parts = append(parts, "time "+formatDuration(candidate.ElapsedSec))
+		parts = append(parts, "用时 "+formatDuration(candidate.ElapsedSec))
 	}
 	if luck := formatLuck(candidate.Score, candidate.ScoreBase, candidate.Attempts, candidate.ElapsedSec); luck != "" {
-		parts = append(parts, "luck "+luck)
+		parts = append(parts, "运气 "+luck)
 	}
 	return strings.Join(parts, " · ")
 }
@@ -748,7 +748,7 @@ func (m dashboardModel) statusLine() string {
 		style = YellowStyle
 	case m.warmingUp():
 		style = YellowStyle
-		text = fmt.Sprintf("%s · %ds (one-time GPU setup)", m.status, int(time.Since(m.startedAt).Seconds()))
+		text = fmt.Sprintf("%s · %d 秒（GPU 一次性初始化）", m.status, int(time.Since(m.startedAt).Seconds()))
 	case m.isAutotuning() || m.progress.HashrateUncertain:
 		style = YellowStyle
 	}
@@ -757,21 +757,21 @@ func (m dashboardModel) statusLine() string {
 
 func (m dashboardModel) helpView(width int) string {
 	lines := []string{
-		StrongStyle.Render("q") + "  " + DimStyle.Render("exit. While searching, the first press requests a graceful stop."),
-		StrongStyle.Render("p") + "  " + DimStyle.Render("stop the search and keep the best candidate so far."),
-		StrongStyle.Render("s") + "  " + DimStyle.Render("toggle the candidate list."),
-		StrongStyle.Render("c") + "  " + DimStyle.Render("copy the latest address via OSC52."),
+		StrongStyle.Render("q") + "  " + DimStyle.Render("退出。搜索中第一次按下将请求优雅停止。"),
+		StrongStyle.Render("p") + "  " + DimStyle.Render("停止搜索并保留目前的最佳候选。"),
+		StrongStyle.Render("s") + "  " + DimStyle.Render("显示/隐藏候选列表。"),
+		StrongStyle.Render("c") + "  " + DimStyle.Render("通过 OSC52 复制最新地址。"),
 	}
-	return Panel("HELP", strings.Join(lines, "\n"), width, AccentColor())
+	return Panel("帮助", strings.Join(lines, "\n"), width, AccentColor())
 }
 
 func (m dashboardModel) footerView() string {
 	items := []HelpItem{
-		{Key: "s", Desc: "candidates"},
-		{Key: "p", Desc: "stop"},
-		{Key: "c", Desc: "copy"},
-		{Key: "?", Desc: "help"},
-		{Key: "q", Desc: "quit"},
+		{Key: "s", Desc: "候选列表"},
+		{Key: "p", Desc: "停止"},
+		{Key: "c", Desc: "复制"},
+		{Key: "?", Desc: "帮助"},
+		{Key: "q", Desc: "退出"},
 	}
 	return HelpBar(items...)
 }

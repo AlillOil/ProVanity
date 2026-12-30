@@ -20,7 +20,7 @@ type gpuSelectModel struct {
 
 func RunGPUSelect(devices []gpu.Device) ([]int, error) {
 	if len(devices) == 0 {
-		return nil, fmt.Errorf("no GPU devices reported")
+		return nil, fmt.Errorf("未报告任何 GPU 设备")
 	}
 
 	selected := make(map[int]bool, len(devices))
@@ -30,7 +30,7 @@ func RunGPUSelect(devices []gpu.Device) ([]int, error) {
 	model := gpuSelectModel{
 		devices:  devices,
 		selected: selected,
-		status:   "space toggles · enter starts",
+		status:   "空格切换 · 回车开始",
 	}
 
 	finalModel, err := tea.NewProgram(model).Run()
@@ -39,7 +39,7 @@ func RunGPUSelect(devices []gpu.Device) ([]int, error) {
 	}
 	final := finalModel.(gpuSelectModel)
 	if final.canceled {
-		return nil, fmt.Errorf("GPU selection canceled")
+		return nil, fmt.Errorf("已取消 GPU 选择")
 	}
 
 	ids := make([]int, 0, len(final.devices))
@@ -49,7 +49,7 @@ func RunGPUSelect(devices []gpu.Device) ([]int, error) {
 		}
 	}
 	if len(ids) == 0 {
-		return nil, fmt.Errorf("no GPU devices selected")
+		return nil, fmt.Errorf("未选择任何 GPU 设备")
 	}
 	return ids, nil
 }
@@ -85,7 +85,7 @@ func (m gpuSelectModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		case "enter":
 			if m.countSelected() == 0 {
-				m.status = "select at least one GPU"
+				m.status = "请至少选择一块 GPU"
 				return m, nil
 			}
 			return m, tea.Quit
@@ -131,7 +131,7 @@ func (m gpuSelectModel) View() string {
 		rows = append(rows, row)
 	}
 	body := strings.Join(rows, "\n")
-	b.WriteString(Panel("Select GPUs", body, panelWidth, AccentColor()))
+	b.WriteString(Panel("选择 GPU", body, panelWidth, AccentColor()))
 	b.WriteString("\n\n")
 
 	if m.status != "" {
@@ -141,11 +141,11 @@ func (m gpuSelectModel) View() string {
 	}
 	b.WriteString("  ")
 	b.WriteString(HelpBar(
-		HelpItem{Key: "↑↓", Desc: "move"},
-		HelpItem{Key: "space", Desc: "toggle"},
-		HelpItem{Key: "a", Desc: "toggle all"},
-		HelpItem{Key: "Enter", Desc: "start"},
-		HelpItem{Key: "q", Desc: "cancel"},
+		HelpItem{Key: "↑↓", Desc: "移动"},
+		HelpItem{Key: "space", Desc: "切换"},
+		HelpItem{Key: "a", Desc: "全选/取消全选"},
+		HelpItem{Key: "Enter", Desc: "开始"},
+		HelpItem{Key: "q", Desc: "取消"},
 	))
 	b.WriteString("\n")
 	return b.String()

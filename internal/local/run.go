@@ -99,7 +99,7 @@ func Run(ctx context.Context, opts Options, emit EmitFunc) (Result, error) {
 	opts.Wallet = normalizeWalletKind(opts.Wallet)
 	keypair, err := initialKeyPair(opts)
 	if err != nil {
-		return Result{}, fmt.Errorf("generate initial keypair: %w", err)
+		return Result{}, fmt.Errorf("生成初始密钥对失败：%w", err)
 	}
 	if opts.ManualParams {
 		opts = withCompleteCUDAParams(opts)
@@ -365,7 +365,7 @@ func runCUDAWithState(ctx context.Context, opts Options, keypair provanitycrypto
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{}, fmt.Errorf("cuda search stopped before target pattern was found")
+	return Result{}, fmt.Errorf("CUDA 搜索在找到目标模式前已停止")
 }
 
 func runCUDAAttempt(ctx context.Context, opts Options, keypair provanitycrypto.KeyPair, state cudaRunState, emit EmitFunc, stopProgress func(gpu.ProgressEvent) bool) (cudaRunOutcome, error) {
@@ -442,7 +442,7 @@ func runCUDAAttempt(ctx context.Context, opts Options, keypair provanitycrypto.K
 			}
 			return true
 		case gpu.ErrorEvent:
-			runErr = fmt.Errorf("cuda error %s: %s", e.Code, e.Message)
+			runErr = fmt.Errorf("CUDA 错误 %s：%s", e.Code, e.Message)
 			return true
 		}
 		return false
@@ -531,7 +531,7 @@ func normalizeWalletKind(kind WalletKind) WalletKind {
 
 func initialKeyPair(opts Options) (provanitycrypto.KeyPair, error) {
 	if opts.initialKeyPair != nil && len(opts.InitialPublicKey) > 0 {
-		return provanitycrypto.KeyPair{}, fmt.Errorf("initial private key and initial public key are mutually exclusive")
+		return provanitycrypto.KeyPair{}, fmt.Errorf("初始私钥与初始公钥不能同时指定")
 	}
 	if len(opts.InitialPublicKey) > 0 {
 		publicKey := append([]byte(nil), opts.InitialPublicKey...)

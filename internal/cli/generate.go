@@ -26,15 +26,15 @@ func newGenerateCommand() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "generate",
-		Short: "Run interactive local EVM vanity wallet generation",
+		Short: "交互式本地生成 EVM 靓号钱包",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runGenerate(cmd, pattern, devices, selectGPU, local.WalletEVM, vanity.ParsePattern)
 		},
 	}
 
-	cmd.Flags().StringVar(&pattern, "pattern", "", "vanity pattern; for example pattern:dead or leading:0:4")
-	cmd.Flags().StringVar(&devices, "devices", "all", "comma-separated CUDA device ids or all")
-	cmd.Flags().BoolVar(&selectGPU, "select-gpu", false, "probe and choose GPU devices before starting")
+	cmd.Flags().StringVar(&pattern, "pattern", "", "靓号模式；例如 pattern:dead 或 leading:0:4")
+	cmd.Flags().StringVar(&devices, "devices", "all", "逗号分隔的 CUDA 设备编号，或 all")
+	cmd.Flags().BoolVar(&selectGPU, "select-gpu", false, "开始前检测并选择 GPU 设备")
 	return cmd
 }
 
@@ -45,21 +45,21 @@ func newGenerateTronCommand() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "generate-tron",
-		Short: "Run interactive local Tron vanity wallet generation",
+		Short: "交互式本地生成 Tron 靓号钱包",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runGenerate(cmd, pattern, devices, selectGPU, local.WalletTron, vanity.ParseTronPattern)
 		},
 	}
 
-	cmd.Flags().StringVar(&pattern, "pattern", "", "Tron Base58 target: prefix:ABC (address starts TABC…) or suffix:xyz (address ends …xyz)")
-	cmd.Flags().StringVar(&devices, "devices", "all", "comma-separated CUDA device ids or all")
-	cmd.Flags().BoolVar(&selectGPU, "select-gpu", false, "probe and choose GPU devices before starting")
+	cmd.Flags().StringVar(&pattern, "pattern", "", "Tron Base58 目标：prefix:ABC（地址以 TABC… 开头）或 suffix:xyz（地址以 …xyz 结尾）")
+	cmd.Flags().StringVar(&devices, "devices", "all", "逗号分隔的 CUDA 设备编号，或 all")
+	cmd.Flags().BoolVar(&selectGPU, "select-gpu", false, "开始前检测并选择 GPU 设备")
 	return cmd
 }
 
 func runGenerate(cmd *cobra.Command, pattern, devices string, selectGPU bool, wallet local.WalletKind, parsePattern func(string) (vanity.Pattern, error)) error {
 	if !isTerminal() {
-		return cliexit.Printed(cmd, 1, "this command requires an interactive terminal; use the provanity-worker binary for headless EVM runs")
+		return cliexit.Printed(cmd, 1, "此命令需要交互式终端；无界面运行 EVM 请使用 provanity-worker 程序")
 	}
 
 	parsedPattern, err := parsePattern(pattern)
@@ -113,7 +113,7 @@ func runGenerate(cmd *cobra.Command, pattern, devices string, selectGPU bool, wa
 	})
 	if err != nil {
 		if errors.Is(err, context.Canceled) && result.Address == "" {
-			fmt.Fprintln(cmd.OutOrStdout(), "generation canceled before any candidate was found")
+			fmt.Fprintln(cmd.OutOrStdout(), "在找到任何候选地址之前已取消生成")
 			return nil
 		}
 		if result.Address == "" {
@@ -128,39 +128,39 @@ func runGenerate(cmd *cobra.Command, pattern, devices string, selectGPU bool, wa
 func printFinalResult(out io.Writer, result local.Result) {
 	fmt.Fprintln(out, "")
 	if result.Partial {
-		fmt.Fprintln(out, "Best candidate so far (search stopped before reaching target)")
+		fmt.Fprintln(out, "目前的最佳候选（搜索在达到目标前已停止）")
 	}
-	fmt.Fprintf(out, "address: %s\n", result.Address)
-	fmt.Fprintf(out, "private key: %s\n", result.PrivateKey)
-	fmt.Fprintf(out, "offset: %s\n", result.Offset)
+	fmt.Fprintf(out, "地址：%s\n", result.Address)
+	fmt.Fprintf(out, "私钥：%s\n", result.PrivateKey)
+	fmt.Fprintf(out, "偏移量：%s\n", result.Offset)
 	if result.Score > 0 {
-		fmt.Fprintf(out, "score: %s\n", formatScore(result.Score, result.TargetScore))
+		fmt.Fprintf(out, "得分：%s\n", formatScore(result.Score, result.TargetScore))
 	}
-	fmt.Fprintf(out, "elapsed: %s\n", formatSeconds(result.Stats.ElapsedSec))
-	fmt.Fprintf(out, "attempts: %d\n", result.Stats.Attempts)
+	fmt.Fprintf(out, "耗时：%s\n", formatSeconds(result.Stats.ElapsedSec))
+	fmt.Fprintf(out, "尝试次数：%d\n", result.Stats.Attempts)
 	if result.Stats.Hashrate > 0 {
-		fmt.Fprintf(out, "hashrate: %s%s\n", human.FormatHashrate(result.Stats.Hashrate), hashrateUncertainMarker(result.Stats.HashrateUncertain))
+		fmt.Fprintf(out, "算力：%s%s\n", human.FormatHashrate(result.Stats.Hashrate), hashrateUncertainMarker(result.Stats.HashrateUncertain))
 	}
 	if result.OutputPath != "" {
-		fmt.Fprintf(out, "plaintext result: %s\n", result.OutputPath)
+		fmt.Fprintf(out, "明文结果文件：%s\n", result.OutputPath)
 	}
 	printVerifyWarning(out)
 }
 
 func printVerifyWarning(out io.Writer) {
-	subhead := tui.YellowStyle.Render("Confirm the result is correct before depositing real funds.")
+	subhead := tui.YellowStyle.Render("存入真实资金前，请确认结果正确无误。")
 	stepNum := func(n int) string {
 		return tui.PinkStyle.Render(fmt.Sprintf("%d.", n))
 	}
 	body := strings.Join([]string{
 		subhead,
 		"",
-		stepNum(1) + " Import the private key into a separate wallet and check",
-		"   that it derives the address shown above.",
-		stepNum(2) + " Send a small test transaction before transferring any",
-		"   meaningful funds.",
+		stepNum(1) + " 将私钥导入另一个钱包，核对",
+		"   它推导出的地址与上面显示的一致。",
+		stepNum(2) + " 先发送一笔小额测试交易，再转入",
+		"   任何大额资金。",
 	}, "\n")
-	panel := tui.Panel("⚠  VERIFY BEFORE USE", body, 0, tui.RedColor())
+	panel := tui.Panel("⚠  使用前请核对", body, 0, tui.RedColor())
 	fmt.Fprintln(out, "")
 	fmt.Fprintln(out, panel)
 }

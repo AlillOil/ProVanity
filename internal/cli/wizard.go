@@ -99,7 +99,7 @@ func runInteractiveWizard(cmd *cobra.Command) error {
 
 	final := finalModel.(wizardModel)
 	if final.canceled {
-		fmt.Fprintln(cmd.OutOrStdout(), "wizard canceled")
+		fmt.Fprintln(cmd.OutOrStdout(), "向导已取消")
 		return nil
 	}
 	if final.err != nil {
@@ -120,9 +120,9 @@ func runInteractiveWizard(cmd *cobra.Command) error {
 func newWizardModel() wizardModel {
 	return wizardModel{
 		modes: []wizardMode{
-			{key: "generate", label: "Generate EVM Wallet", description: "Search for an EVM address and print the final private key."},
-			{key: "generate_tron", label: "Generate Tron Wallet", description: "Search for a Tron address and print the final private key."},
-			{key: "quit", label: "Quit", description: "Leave without running a command."},
+			{key: "generate", label: "生成 EVM 钱包", description: "搜索 EVM 地址并打印最终私钥。"},
+			{key: "generate_tron", label: "生成 Tron 钱包", description: "搜索 Tron 地址并打印最终私钥。"},
+			{key: "quit", label: "退出", description: "不运行任何命令直接离开。"},
 		},
 		values: make(map[string]string),
 		status: "",
@@ -346,7 +346,7 @@ func (m wizardModel) View() string {
 	b.WriteString("\n")
 	if m.status != "" {
 		style := wizardSubtleStyle
-		if strings.HasPrefix(m.status, "invalid") || strings.Contains(m.status, "required") || strings.Contains(m.status, "must") {
+		if strings.HasPrefix(m.status, "无效") || strings.Contains(m.status, "必填") || strings.Contains(m.status, "必须") {
 			style = wizardErrorStyle
 		} else if strings.HasPrefix(m.status, "Enter") {
 			style = wizardInfoStyle
@@ -369,13 +369,13 @@ func wizardHeader(width int) string {
 
 func wizardFooter(m wizardModel) string {
 	items := []tui.HelpItem{
-		{Key: "↑↓", Desc: "move"},
-		{Key: "Enter", Desc: "confirm"},
+		{Key: "↑↓", Desc: "移动"},
+		{Key: "Enter", Desc: "确认"},
 	}
 	if m.selectedMode != "" {
-		items = append(items, tui.HelpItem{Key: "←", Desc: "back"})
+		items = append(items, tui.HelpItem{Key: "←", Desc: "返回"})
 	}
-	items = append(items, tui.HelpItem{Key: "esc", Desc: "cancel"})
+	items = append(items, tui.HelpItem{Key: "esc", Desc: "取消"})
 	return tui.HelpBar(items...)
 }
 
@@ -408,7 +408,7 @@ func (m wizardModel) modeView(width int) string {
 			inner.WriteString("\n")
 		}
 	}
-	return tui.Panel("Pick a mode", inner.String(), width, tui.AccentColor())
+	return tui.Panel("选择模式", inner.String(), width, tui.AccentColor())
 }
 
 func (m wizardModel) currentModes() []wizardMode {
@@ -423,7 +423,7 @@ func (m wizardModel) fieldView(width int) string {
 
 	visibleIndex, visibleTotal := m.visiblePosition()
 	stepBadge := tui.Badge(fmt.Sprintf(" %s ", strings.ToUpper(wizardModeLabel(m.selectedMode))), "#0B0B14", "#7C5CFF")
-	stepLabel := wizardSubtleStyle.Render(fmt.Sprintf("step %d / %d", visibleIndex, visibleTotal))
+	stepLabel := wizardSubtleStyle.Render(fmt.Sprintf("第 %d / %d 步", visibleIndex, visibleTotal))
 	heading := stepBadge + "  " + stepLabel
 
 	var inner strings.Builder
@@ -459,7 +459,7 @@ func (m wizardModel) fieldView(width int) string {
 		value := m.input
 		inner.WriteString(wizardCursorStyle.Render("❯ "))
 		if value == "" {
-			hint := "(start typing)"
+			hint := "（开始输入）"
 			if field.placeholder && field.defaultValue != "" {
 				hint = field.defaultValue
 			}
@@ -493,21 +493,21 @@ func (m wizardModel) fieldPreview(field wizardField) string {
 		if pattern, err := vanity.ParsePattern("pattern:" + value); err == nil {
 			value = strings.TrimPrefix(pattern.String(), "pattern:")
 		}
-		return fmt.Sprintf("Result example: --pattern pattern:%s -> 0x%s...", value, value)
+		return fmt.Sprintf("结果示例：--pattern pattern:%s -> 0x%s...", value, value)
 	case "pattern_leading_hex":
 		leading := strings.ToLower(strings.TrimSpace(m.input))
 		if leading == "" {
 			leading = field.defaultValue
 		}
 		count := valueOrDefault(m.values, "pattern_leading_count", "10")
-		return fmt.Sprintf("Result example: --pattern leading:%s:%s -> 0x%s...", leading, count, repeatedLeadingPreview(leading, count))
+		return fmt.Sprintf("结果示例：--pattern leading:%s:%s -> 0x%s...", leading, count, repeatedLeadingPreview(leading, count))
 	case "pattern_leading_count":
 		count := strings.TrimSpace(m.input)
 		if count == "" {
 			count = field.defaultValue
 		}
 		leading := valueOrDefault(m.values, "pattern_leading_hex", "0")
-		return fmt.Sprintf("Result example: --pattern leading:%s:%s -> 0x%s...", leading, count, repeatedLeadingPreview(leading, count))
+		return fmt.Sprintf("结果示例：--pattern leading:%s:%s -> 0x%s...", leading, count, repeatedLeadingPreview(leading, count))
 	case "tron_prefix_value":
 		value := strings.TrimSpace(m.input)
 		if value == "" {
@@ -516,7 +516,7 @@ func (m wizardModel) fieldPreview(field wizardField) string {
 		if pattern, err := vanity.ParseTronPattern("prefix:" + value); err == nil {
 			value = strings.TrimPrefix(pattern.String(), "prefix:")
 		}
-		return fmt.Sprintf("Result example: --pattern prefix:%s -> T%s...", value, value)
+		return fmt.Sprintf("结果示例：--pattern prefix:%s -> T%s...", value, value)
 	case "tron_suffix_value":
 		value := strings.TrimSpace(m.input)
 		if value == "" {
@@ -525,7 +525,7 @@ func (m wizardModel) fieldPreview(field wizardField) string {
 		if pattern, err := vanity.ParseTronPattern("suffix:" + value); err == nil {
 			value = strings.TrimPrefix(pattern.String(), "suffix:")
 		}
-		return fmt.Sprintf("Result example: --pattern suffix:%s -> ...%s", value, value)
+		return fmt.Sprintf("结果示例：--pattern suffix:%s -> ...%s", value, value)
 	case "tron_mode":
 		// Live example for the highlighted choice so the difference between
 		// prefix and suffix is obvious before picking one.
@@ -534,9 +534,9 @@ func (m wizardModel) fieldPreview(field wizardField) string {
 			mode = field.choices[m.choiceCursor].key
 		}
 		if mode == "suffix" {
-			return "Result example: --pattern suffix:xyz -> address ends ...xyz"
+			return "结果示例：--pattern suffix:xyz -> 地址以 ...xyz 结尾"
 		}
-		return "Result example: --pattern prefix:ABC -> address starts TABC..."
+		return "结果示例：--pattern prefix:ABC -> 地址以 TABC... 开头"
 	default:
 		return ""
 	}
@@ -552,7 +552,7 @@ func (m wizardModel) summaryView(width int) string {
 		if !ok || value == "" {
 			continue
 		}
-		key := wizardChoiceLabelDim.Render(padRight(field.title+":", 22))
+		key := wizardChoiceLabelDim.Render(padRight(field.title+"：", 22))
 		val := wizardInputStyle.Render(displayWizardValue(field, value))
 		rows = append(rows, key+" "+val)
 	}
@@ -560,7 +560,7 @@ func (m wizardModel) summaryView(width int) string {
 		return ""
 	}
 	body := strings.Join(rows, "\n")
-	return tui.Panel("Current selections", body, width, tui.MutedColor())
+	return tui.Panel("当前选择", body, width, tui.MutedColor())
 }
 
 func padRight(value string, width int) string {
@@ -682,8 +682,8 @@ func wizardFields(mode string) []wizardField {
 		return []wizardField{
 			devicesField(false),
 			deviceIDsField(),
-			durationField("duration", "Duration", "10s"),
-			customDurationField("duration_custom", "Custom duration", "duration"),
+			durationField("duration", "时长", "10s"),
+			customDurationField("duration_custom", "自定义时长", "duration"),
 		}
 	default:
 		return nil
@@ -692,36 +692,36 @@ func wizardFields(mode string) []wizardField {
 
 func tronPatternFields() []wizardField {
 	return []wizardField{
-		choiceFieldWithDescription("tron_mode", "Tron match mode", "prefix", "Match the start or the end of the address.", []wizardChoice{
-			{key: "prefix", label: "Prefix mode", description: "Characters right after the leading T — e.g. prefix:ABC -> TABC…"},
-			{key: "suffix", label: "Suffix mode", description: "Trailing characters of the address — e.g. suffix:xyz -> …xyz"},
+		choiceFieldWithDescription("tron_mode", "Tron 匹配模式", "prefix", "匹配地址的开头或结尾。", []wizardChoice{
+			{key: "prefix", label: "前缀模式", description: "紧跟在开头字母 T 后面的字符——例如 prefix:ABC -> TABC…"},
+			{key: "suffix", label: "后缀模式", description: "地址末尾的字符——例如 suffix:xyz -> …xyz"},
 		}),
-		placeholderTextField("tron_prefix_value", "Prefix value", "ABC", validateTronPrefixValue, valueIs("tron_mode", "prefix"), fmt.Sprintf("1–%d Base58 characters after the implicit leading T.", vanity.MaxTronConcretePos), false),
-		placeholderTextField("tron_suffix_value", "Suffix value", "xyz", validateTronSuffixValue, valueIs("tron_mode", "suffix"), fmt.Sprintf("1–%d trailing Base58 characters.", vanity.MaxTronSuffixLen), false),
+		placeholderTextField("tron_prefix_value", "前缀值", "ABC", validateTronPrefixValue, valueIs("tron_mode", "prefix"), fmt.Sprintf("隐含的开头字母 T 之后 1–%d 个 Base58 字符。", vanity.MaxTronConcretePos), false),
+		placeholderTextField("tron_suffix_value", "后缀值", "xyz", validateTronSuffixValue, valueIs("tron_mode", "suffix"), fmt.Sprintf("末尾 1–%d 个 Base58 字符。", vanity.MaxTronSuffixLen), false),
 	}
 }
 
 func patternFields() []wizardField {
 	return []wizardField{
-		choiceFieldWithDescription("pattern_format", "Pattern format", "leading", "Choose the pattern shape first; the next steps ask only for its parameters.", []wizardChoice{
-			{key: "leading", label: "Prefix mode", description: "Repeat one hex character at the start of the address — e.g. 0x0000…"},
-			{key: "pattern", label: "Custom pattern", description: "Exact nibbles with X / * wildcards — e.g. deadXXXXbeef."},
+		choiceFieldWithDescription("pattern_format", "模式类型", "leading", "先选择匹配模式类型；后续步骤只询问对应参数。", []wizardChoice{
+			{key: "leading", label: "前缀模式", description: "在地址开头重复同一个十六进制字符——例如 0x0000…"},
+			{key: "pattern", label: "自定义模式", description: "确切的十六进制位，可用 X / * 通配——例如 deadXXXXbeef。"},
 		}),
-		placeholderTextField("pattern_leading_hex", "Prefix character", "0", validateLeadingHex, valueIs("pattern_format", "leading"), "One hex digit (0–f). Typing replaces the current value.", true),
-		placeholderTextField("pattern_leading_count", "Prefix length", "10", validateLeadingCount, valueIs("pattern_format", "leading"), "How many leading characters to match (1–40). Press Enter to use the placeholder.", false),
-		placeholderTextField("pattern_value", "Pattern value", "deadXXXXbeef", validatePatternValue, valueIs("pattern_format", "pattern"), "1–40 hex nibbles; X, x, *, ? each match one nibble. Press Enter to use the placeholder.", false),
+		placeholderTextField("pattern_leading_hex", "前缀字符", "0", validateLeadingHex, valueIs("pattern_format", "leading"), "一个十六进制数字（0–f）。输入会替换当前值。", true),
+		placeholderTextField("pattern_leading_count", "前缀长度", "10", validateLeadingCount, valueIs("pattern_format", "leading"), "要匹配的开头字符数（1–40）。按 Enter 使用占位值。", false),
+		placeholderTextField("pattern_value", "模式值", "deadXXXXbeef", validatePatternValue, valueIs("pattern_format", "pattern"), "1–40 个十六进制位；X、x、*、? 各匹配一位。按 Enter 使用占位值。", false),
 	}
 }
 
 func devicesField(allowSelect bool) wizardField {
 	choices := []wizardChoice{
-		{key: "all", label: "All devices", description: "Use every CUDA device reported by the backend."},
+		{key: "all", label: "所有设备", description: "使用后端报告的每一个 CUDA 设备。"},
 	}
 	if allowSelect {
-		choices = append(choices, wizardChoice{key: "select", label: "Select GPUs before running", description: "Probe devices and open the GPU picker."})
+		choices = append(choices, wizardChoice{key: "select", label: "运行前选择 GPU", description: "探测设备并打开 GPU 选择器。"})
 	}
-	choices = append(choices, wizardChoice{key: "custom", label: "Custom device ids", description: "Enter a comma-separated list such as 0,1."})
-	field := choiceField("devices", "Devices", "all", choices)
+	choices = append(choices, wizardChoice{key: "custom", label: "自定义设备 ID", description: "输入逗号分隔的列表，例如 0,1。"})
+	field := choiceField("devices", "设备", "all", choices)
 	field.include = func(values map[string]string) bool {
 		return values["_device_count"] != "1"
 	}
@@ -729,13 +729,13 @@ func devicesField(allowSelect bool) wizardField {
 }
 
 func deviceIDsField() wizardField {
-	return textFieldWithInclude("device_ids", "Device ids", "0", true, func(value string) error {
+	return textFieldWithInclude("device_ids", "设备 ID", "0", true, func(value string) error {
 		_, requestedSelection, err := local.ParseDeviceIDs(value)
 		if err != nil {
 			return err
 		}
 		if requestedSelection {
-			return fmt.Errorf("use the Select GPUs option instead")
+			return fmt.Errorf("请改用“运行前选择 GPU”选项")
 		}
 		return nil
 	}, valueIs("devices", "custom"))
@@ -747,11 +747,11 @@ func durationField(key, title, defaultValue string) wizardField {
 
 func durationFieldWithInclude(key, title, defaultValue string, include func(map[string]string) bool) wizardField {
 	return choiceFieldWithInclude(key, title, defaultValue, []wizardChoice{
-		{key: "2s", label: "2s", description: "Quick health check."},
-		{key: "10s", label: "10s", description: "Short benchmark."},
-		{key: "30s", label: "30s", description: "More stable sample."},
-		{key: "60s", label: "60s", description: "Release-style baseline."},
-		{key: "custom", label: "Custom", description: "Enter another Go duration such as 90s or 2m."},
+		{key: "2s", label: "2s", description: "快速健康检查。"},
+		{key: "10s", label: "10s", description: "短时基准测试。"},
+		{key: "30s", label: "30s", description: "更稳定的样本。"},
+		{key: "60s", label: "60s", description: "发布版风格的基线。"},
+		{key: "custom", label: "自定义", description: "输入其他 Go 时长，例如 90s 或 2m。"},
 	}, include)
 }
 
@@ -828,11 +828,11 @@ func customDurationField(key, title, parentKey string) wizardField {
 
 func validateWizardField(field wizardField, value string) error {
 	if field.required && value == "" {
-		return fmt.Errorf("%s is required", field.title)
+		return fmt.Errorf("%s为必填项", field.title)
 	}
 	if value != "" && field.validate != nil {
 		if err := field.validate(value); err != nil {
-			return fmt.Errorf("invalid %s: %w", strings.ToLower(field.title), err)
+			return fmt.Errorf("无效的%s：%w", strings.ToLower(field.title), err)
 		}
 	}
 	return nil
@@ -844,7 +844,7 @@ func validateDuration(value string) error {
 		return err
 	}
 	if duration <= 0 {
-		return fmt.Errorf("must be positive")
+		return fmt.Errorf("必须为正数")
 	}
 	return nil
 }
@@ -882,7 +882,7 @@ func wizardArgsForMode(mode string, values map[string]string) ([]string, error) 
 		)
 		return args, nil
 	default:
-		return nil, fmt.Errorf("unsupported wizard mode %q", mode)
+		return nil, fmt.Errorf("不支持的向导模式 %q", mode)
 	}
 }
 
@@ -928,7 +928,7 @@ func resolveWizardPattern(values map[string]string) (string, error) {
 			":" +
 			strings.TrimSpace(valueOrDefault(values, "pattern_leading_count", "10"))
 	default:
-		return "", fmt.Errorf("unsupported pattern format %q", values["pattern_format"])
+		return "", fmt.Errorf("不支持的模式类型 %q", values["pattern_format"])
 	}
 
 	pattern, err := vanity.ParsePattern(raw)

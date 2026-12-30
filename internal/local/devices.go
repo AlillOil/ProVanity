@@ -21,14 +21,14 @@ func ParseDeviceIDs(raw string) ([]int, bool, error) {
 	for _, part := range parts {
 		part = strings.TrimSpace(part)
 		if part == "" {
-			return nil, false, fmt.Errorf("empty device id in %q", raw)
+			return nil, false, fmt.Errorf("设备编号列表 %q 中存在空编号", raw)
 		}
 		id, err := strconv.Atoi(part)
 		if err != nil {
-			return nil, false, fmt.Errorf("parse device id %q: %w", part, err)
+			return nil, false, fmt.Errorf("解析设备编号 %q 失败：%w", part, err)
 		}
 		if id < 0 {
-			return nil, false, fmt.Errorf("device id cannot be negative: %d", id)
+			return nil, false, fmt.Errorf("设备编号不能为负数：%d", id)
 		}
 		if _, ok := seen[id]; ok {
 			continue

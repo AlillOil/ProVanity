@@ -31,7 +31,7 @@ func TestWizardHomeMenuShape(t *testing.T) {
 	model := newWizardModel()
 
 	got := wizardModeLabels(model.modes)
-	want := []string{"Generate EVM Wallet", "Generate Tron Wallet", "Quit"}
+	want := []string{"生成 EVM 钱包", "生成 Tron 钱包", "退出"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("home labels = %#v, want %#v", got, want)
 	}
@@ -47,10 +47,10 @@ func TestWizardPatternFormatShowsExamples(t *testing.T) {
 	model = wizardPress(model, tea.KeyEnter)
 
 	view := model.View()
-	if !strings.Contains(view, "Pattern format") {
+	if !strings.Contains(view, "模式类型") {
 		t.Fatalf("view did not show pattern format step:\n%s", view)
 	}
-	if !strings.Contains(view, "Prefix mode") || !strings.Contains(view, "Custom pattern") {
+	if !strings.Contains(view, "前缀模式") || !strings.Contains(view, "自定义模式") {
 		t.Fatalf("view did not show pattern format choices:\n%s", view)
 	}
 }
@@ -65,7 +65,7 @@ func TestWizardGenerateSkipsPerformancePreset(t *testing.T) {
 	if strings.Contains(view, "GPU performance preset") {
 		t.Fatalf("view still showed performance preset step:\n%s", view)
 	}
-	if !strings.Contains(view, "Devices") {
+	if !strings.Contains(view, "设备") {
 		t.Fatalf("view did not advance to device selection:\n%s", view)
 	}
 }
@@ -203,7 +203,7 @@ func TestWizardTronModeViewShowsLiveExampleAndValidation(t *testing.T) {
 	model = wizardPress(model, tea.KeyUp)    // back to prefix
 	model = wizardPress(model, tea.KeyEnter) // select prefix -> tron_prefix_value field
 	model = wizardType(model, "0")           // '0' is not a Base58 character
-	if view := model.View(); !strings.Contains(view, "invalid") {
+	if view := model.View(); !strings.Contains(view, "无效") {
 		t.Fatalf("typing an invalid character did not surface a live error:\n%s", view)
 	}
 }

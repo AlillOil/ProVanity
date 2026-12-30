@@ -15,18 +15,18 @@ import (
 func finalizeCUDAResult(keypair provanitycrypto.KeyPair, opts Options, found gpu.FoundEvent, progress gpu.ProgressEvent) (Result, error) {
 	offset, err := hex.DecodeString(found.Offset)
 	if err != nil {
-		return Result{}, fmt.Errorf("decode cuda offset: %w", err)
+		return Result{}, fmt.Errorf("解码 CUDA 偏移量失败：%w", err)
 	}
 	address, err := hex.DecodeString(found.Address)
 	if err != nil {
-		return Result{}, fmt.Errorf("decode cuda address: %w", err)
+		return Result{}, fmt.Errorf("解码 CUDA 地址失败：%w", err)
 	}
 	if len(keypair.PrivateKey) == 0 {
 		return remoteCUDAResult(keypair, opts, found, progress, offset, address)
 	}
 	finalized, err := provanitycrypto.Finalize(keypair.PrivateKey, offset, address)
 	if err != nil {
-		return Result{}, fmt.Errorf("finalize split key: %w", err)
+		return Result{}, fmt.Errorf("合成拆分密钥失败：%w", err)
 	}
 
 	addressText, err := displayAddress(opts, finalized.Address)
@@ -49,10 +49,10 @@ func finalizeCUDAResult(keypair provanitycrypto.KeyPair, opts Options, found gpu
 
 func remoteCUDAResult(keypair provanitycrypto.KeyPair, opts Options, found gpu.FoundEvent, progress gpu.ProgressEvent, offset, address []byte) (Result, error) {
 	if len(offset) != provanitycrypto.PrivateKeySize {
-		return Result{}, fmt.Errorf("offset must be %d bytes", provanitycrypto.PrivateKeySize)
+		return Result{}, fmt.Errorf("偏移量必须为 %d 字节", provanitycrypto.PrivateKeySize)
 	}
 	if len(address) != provanitycrypto.AddressSize {
-		return Result{}, fmt.Errorf("address must be %d bytes", provanitycrypto.AddressSize)
+		return Result{}, fmt.Errorf("地址必须为 %d 字节", provanitycrypto.AddressSize)
 	}
 
 	publicKey := ""
@@ -92,15 +92,15 @@ func resultStats(found gpu.FoundEvent, progress gpu.ProgressEvent) Stats {
 
 func writeResult(path string, result Result) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fmt.Errorf("create result directory: %w", err)
+		return fmt.Errorf("创建结果目录失败：%w", err)
 	}
 	data, err := json.MarshalIndent(result, "", "  ")
 	if err != nil {
-		return fmt.Errorf("encode result: %w", err)
+		return fmt.Errorf("编码结果失败：%w", err)
 	}
 	data = append(data, '\n')
 	if err := os.WriteFile(path, data, 0o600); err != nil {
-		return fmt.Errorf("write plaintext result: %w", err)
+		return fmt.Errorf("写入明文结果失败：%w", err)
 	}
 	return nil
 }

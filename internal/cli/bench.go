@@ -32,7 +32,7 @@ func newBenchCommand() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "bench",
-		Short: "Benchmark local CUDA EVM address throughput",
+		Short: "测试本地 CUDA EVM 地址生成吞吐量",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			paths, err := config.ResolvePaths()
 			if err != nil {
@@ -47,19 +47,19 @@ func newBenchCommand() *cobra.Command {
 				return err
 			}
 			if requestedSelection {
-				return fmt.Errorf("bench does not support interactive device selection; pass --devices with explicit ids")
+				return fmt.Errorf("bench 不支持交互式选择设备；请通过 --devices 指定明确的 ID")
 			}
 			if duration <= 0 {
-				return fmt.Errorf("duration must be positive")
+				return fmt.Errorf("时长必须为正数")
 			}
 			if batchMultiple < 0 {
-				return fmt.Errorf("batch multiple cannot be negative")
+				return fmt.Errorf("批大小倍数不能为负数")
 			}
 			if workSize < 0 {
-				return fmt.Errorf("work size cannot be negative")
+				return fmt.Errorf("每块线程数不能为负数")
 			}
 			if progressInterval <= 0 {
-				return fmt.Errorf("progress interval must be positive")
+				return fmt.Errorf("进度间隔必须为正数")
 			}
 
 			out := cmd.OutOrStdout()
@@ -96,12 +96,12 @@ func newBenchCommand() *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVar(&devices, "devices", "all", "comma-separated CUDA device ids or all")
-	cmd.Flags().DurationVar(&duration, "duration", 10*time.Second, "benchmark duration after the first progress sample")
-	cmd.Flags().IntVarP(&batchMultiple, "batch-multiple", "B", 0, "advanced raw GPU batch size; omit for benchmark autotune")
-	cmd.Flags().IntVar(&workSize, "work-size", 0, "CUDA threads per block; omit for benchmark autotune")
-	cmd.Flags().IntVar(&progressInterval, "progress-interval", 1000, "GPU progress interval in milliseconds")
-	cmd.Flags().BoolVar(&jsonOutput, "json", false, "print final benchmark result as JSON")
+	cmd.Flags().StringVar(&devices, "devices", "all", "以逗号分隔的 CUDA 设备 ID，或 all")
+	cmd.Flags().DurationVar(&duration, "duration", 10*time.Second, "第一个进度样本之后的基准测试时长")
+	cmd.Flags().IntVarP(&batchMultiple, "batch-multiple", "B", 0, "高级选项：GPU 原始批大小；省略则由基准测试自动调优")
+	cmd.Flags().IntVar(&workSize, "work-size", 0, "每个 CUDA 块的线程数；省略则由基准测试自动调优")
+	cmd.Flags().IntVar(&progressInterval, "progress-interval", 1000, "GPU 进度间隔（毫秒）")
+	cmd.Flags().BoolVar(&jsonOutput, "json", false, "以 JSON 格式打印最终基准测试结果")
 	return cmd
 }
 
@@ -149,7 +149,7 @@ func newBenchmarkLiveRenderer(out io.Writer, enabled bool, duration time.Duratio
 		color:            live && os.Getenv("NO_COLOR") == "",
 		duration:         duration,
 		requestedDevices: requestedDevices,
-		status:           "starting",
+		status:           "启动中",
 	}
 }
 
@@ -189,7 +189,7 @@ func (r *benchmarkLiveRenderer) Finish(result local.BenchmarkResult) {
 		return
 	}
 	r.finished = true
-	r.status = "complete"
+	r.status = "已完成"
 	r.system = result.System
 	r.devices = result.Devices
 	r.params = result.Params
@@ -217,13 +217,13 @@ func (r *benchmarkLiveRenderer) Fail(err error) {
 		return
 	}
 	r.err = err
-	r.status = "error"
+	r.status = "错误"
 	if r.live {
 		r.render()
 		r.closeLive()
 		return
 	}
-	fmt.Fprintf(r.out, "benchmark error: %v\n", err)
+	fmt.Fprintf(r.out, "基准测试错误：%v\n", err)
 	r.closed = true
 }
 
@@ -243,9 +243,9 @@ func (r *benchmarkLiveRenderer) updateTuning(event local.TuningEvent) {
 	}
 	switch event.State {
 	case local.TuningStateActive:
-		r.status = "autotune"
+		r.status = "自动调优"
 	case local.TuningStateSampled:
-		r.status = "sampled"
+		r.status = "已采样"
 		if event.Hashrate > 0 {
 			r.topTuning = append(r.topTuning, local.TuningSample{
 				Params:   event.Params,
@@ -254,13 +254,13 @@ func (r *benchmarkLiveRenderer) updateTuning(event local.TuningEvent) {
 			})
 		}
 	case local.TuningStateSelected:
-		r.status = "selected"
+		r.status = "已选择"
 		r.params = event.Params
 		r.paramSource = "autotune"
 	case local.TuningStateDefault:
-		r.status = "default params"
+		r.status = "默认参数"
 	case local.TuningStateSkipped:
-		r.status = "skipped"
+		r.status = "已跳过"
 	}
 }
 
@@ -268,8 +268,8 @@ func (r *benchmarkLiveRenderer) updateGPU(event gpu.Event) {
 	switch e := event.(type) {
 	case gpu.ReadyEvent:
 		r.devices = e.Devices
-		if r.status == "starting" {
-			r.status = "warming up"
+		if r.status == "启动中" {
+			r.status = "预热中"
 		}
 	case gpu.ProgressEvent:
 		r.elapsedSec = e.ElapsedSec
@@ -281,13 +281,13 @@ func (r *benchmarkLiveRenderer) updateGPU(event gpu.Event) {
 		if len(e.Devices) > 0 {
 			r.devices = e.Devices
 		}
-		if r.status == "starting" || r.status == "warming up" || r.status == "selected" || r.status == "default params" {
-			r.status = "benchmarking"
+		if r.status == "启动中" || r.status == "预热中" || r.status == "已选择" || r.status == "默认参数" {
+			r.status = "测试中"
 		}
 		r.samples++
 	case gpu.ErrorEvent:
 		r.err = fmt.Errorf("%s", e.Message)
-		r.status = "error"
+		r.status = "错误"
 	}
 }
 
@@ -309,17 +309,17 @@ func (r *benchmarkLiveRenderer) panel() string {
 	var b strings.Builder
 	status := r.status
 	if r.err != nil {
-		status = "error"
+		status = "错误"
 	}
 	if r.finished {
-		status = "complete"
+		status = "已完成"
 	}
 	spinner := r.spinnerFrame(status)
-	fmt.Fprintf(&b, "%s %s %s\n", r.paint("PROVANITY BENCH", ansiBold+ansiMagenta), spinner, r.statusBadge(status))
+	fmt.Fprintf(&b, "%s %s %s\n", r.paint("PROVANITY 基准测试", ansiBold+ansiMagenta), spinner, r.statusBadge(status))
 	fmt.Fprintf(&b, "%s %s    %s %s\n",
 		r.paint(r.hashrateLabel(), ansiDim),
 		r.paint(human.FormatHashrate(r.displayHashrate()), ansiBold+ansiCyan),
-		r.paint("peak", ansiDim),
+		r.paint("峰值", ansiDim),
 		r.paint(human.FormatHashrate(r.peakHashrate), ansiBold+ansiGreen),
 	)
 	if r.isAutotuning() {
@@ -327,69 +327,69 @@ func (r *benchmarkLiveRenderer) panel() string {
 		// autotune probe runs the real search kernel — the work isn't wasted)
 		// and the sample/stage info on a second line.
 		fmt.Fprintf(&b, "%s %s / %s    %s %d\n",
-			r.paint("elapsed", ansiDim),
+			r.paint("已用时间", ansiDim),
 			formatSeconds(r.displayElapsedSec()),
 			formatDurationSeconds(r.duration),
-			r.paint("attempts", ansiDim),
+			r.paint("尝试次数", ansiDim),
 			r.attempts,
 		)
 		fmt.Fprintf(&b, "%s %s / %s    %s %s\n",
-			r.paint("sample", ansiDim),
+			r.paint("样本", ansiDim),
 			formatSeconds(r.tuningElapsed),
 			formatDurationSeconds(time.Duration(r.tuningDuration*float64(time.Second))),
-			r.paint("stage", ansiDim),
+			r.paint("阶段", ansiDim),
 			r.tuningLabel(),
 		)
 	} else {
 		fmt.Fprintf(&b, "%s %s / %s    %s %d\n",
-			r.paint("elapsed", ansiDim),
+			r.paint("已用时间", ansiDim),
 			formatSeconds(r.displayElapsedSec()),
 			formatDurationSeconds(r.duration),
-			r.paint("attempts", ansiDim),
+			r.paint("尝试次数", ansiDim),
 			r.attempts,
 		)
 	}
-	fmt.Fprintf(&b, "%s %s %s\n", r.paint("progress", ansiDim), r.progressBar(34), r.progressLabel())
+	fmt.Fprintf(&b, "%s %s %s\n", r.paint("进度", ansiDim), r.progressBar(34), r.progressLabel())
 	if r.tuningState != "" && !r.finished {
 		fmt.Fprintf(&b, "%s %s\n",
-			r.paint("autotune", ansiDim),
+			r.paint("自动调优", ansiDim),
 			r.tuningDescription(),
 		)
-		fmt.Fprintf(&b, "%s %s\n", r.paint("params", ansiDim), r.paint(formatCUDAParams(r.tuningParams), ansiYellow))
+		fmt.Fprintf(&b, "%s %s\n", r.paint("参数", ansiDim), r.paint(formatCUDAParams(r.tuningParams), ansiYellow))
 	} else if r.params.BatchMultiple > 0 || r.params.WorkSize > 0 || r.paramSource != "" {
 		source := r.paramSource
 		if source == "" {
 			source = "manual"
 		}
 		fmt.Fprintf(&b, "%s %s    %s %s\n",
-			r.paint("params", ansiDim),
+			r.paint("参数", ansiDim),
 			r.paint(formatCUDAParams(r.params), ansiYellow),
-			r.paint("source", ansiDim),
+			r.paint("来源", ansiDim),
 			source,
 		)
 	} else {
-		fmt.Fprintf(&b, "%s %s\n", r.paint("devices", ansiDim), r.requestedDevices)
+		fmt.Fprintf(&b, "%s %s\n", r.paint("设备", ansiDim), r.requestedDevices)
 	}
 	if r.finished && (r.system.OS != "" || r.system.Arch != "" || r.system.DriverVersion != "") {
 		system := strings.Trim(strings.Join([]string{r.system.OS, r.system.Arch}, "/"), "/")
 		if system == "" {
-			system = "unknown"
+			system = "未知"
 		}
 		if r.system.DriverVersion != "" {
-			fmt.Fprintf(&b, "%s %s    %s %s\n", r.paint("system", ansiDim), system, r.paint("driver", ansiDim), r.system.DriverVersion)
+			fmt.Fprintf(&b, "%s %s    %s %s\n", r.paint("系统", ansiDim), system, r.paint("驱动", ansiDim), r.system.DriverVersion)
 		} else {
-			fmt.Fprintf(&b, "%s %s\n", r.paint("system", ansiDim), system)
+			fmt.Fprintf(&b, "%s %s\n", r.paint("系统", ansiDim), system)
 		}
 	}
 	if len(r.devices) > 0 {
-		fmt.Fprintf(&b, "%s\n", r.paint("GPUs", ansiBold))
+		fmt.Fprintf(&b, "%s\n", r.paint("GPU 设备", ansiBold))
 		for _, device := range r.devices {
 			fmt.Fprintf(&b, "  %s\n", formatBenchmarkDevice(device, !r.finished))
 		}
 	}
 	top := topBenchmarkTuningSamples(r.topTuning, 3)
 	if len(top) > 0 {
-		fmt.Fprintf(&b, "%s\n", r.paint("Top tuning params", ansiBold))
+		fmt.Fprintf(&b, "%s\n", r.paint("最佳调优参数", ansiBold))
 		for i, sample := range top {
 			fmt.Fprintf(&b, "  %2d. %-44s %s\n",
 				i+1,
@@ -399,7 +399,7 @@ func (r *benchmarkLiveRenderer) panel() string {
 		}
 	}
 	if r.err != nil {
-		fmt.Fprintf(&b, "%s %v\n", r.paint("error", ansiRed+ansiBold), r.err)
+		fmt.Fprintf(&b, "%s %v\n", r.paint("错误", ansiRed+ansiBold), r.err)
 	}
 	return b.String()
 }
@@ -413,12 +413,12 @@ func (r *benchmarkLiveRenderer) displayHashrate() uint64 {
 
 func (r *benchmarkLiveRenderer) hashrateLabel() string {
 	if r.finished {
-		return "avg hashrate"
+		return "平均哈希率"
 	}
 	if r.isAutotuning() {
-		return "sample rate"
+		return "采样速率"
 	}
-	return "hashrate"
+	return "哈希率"
 }
 
 func (r *benchmarkLiveRenderer) displayElapsedSec() uint64 {
@@ -485,19 +485,19 @@ func (r *benchmarkLiveRenderer) progressLabel() string {
 	ratio := r.progressRatio()
 	label := fmt.Sprintf("%3.0f%%", ratio*100)
 	if r.isAutotuning() {
-		return r.paint(label+" tune", ansiYellow)
+		return r.paint(label+" 调优", ansiYellow)
 	}
 	if r.finished {
-		return r.paint(label+" done", ansiGreen)
+		return r.paint(label+" 完成", ansiGreen)
 	}
-	return r.paint(label+" bench", ansiCyan)
+	return r.paint(label+" 基准", ansiCyan)
 }
 
 func (r *benchmarkLiveRenderer) spinnerFrame(status string) string {
 	if r.finished {
-		return r.paint("ok", ansiGreen+ansiBold)
+		return r.paint("✓", ansiGreen+ansiBold)
 	}
-	if r.err != nil || status == "error" {
+	if r.err != nil || status == "错误" {
 		return r.paint("!!", ansiRed+ansiBold)
 	}
 	frames := []string{"-", "\\", "|", "/"}
@@ -509,11 +509,11 @@ func (r *benchmarkLiveRenderer) spinnerFrame(status string) string {
 func (r *benchmarkLiveRenderer) statusBadge(status string) string {
 	style := ansiCyan + ansiBold
 	switch status {
-	case "complete", "selected":
+	case "已完成", "已选择":
 		style = ansiGreen + ansiBold
-	case "autotune", "sampled", "skipped", "default params":
+	case "自动调优", "已采样", "已跳过", "默认参数":
 		style = ansiYellow + ansiBold
-	case "error":
+	case "错误":
 		style = ansiRed + ansiBold
 	}
 	return r.paint(strings.ToUpper(status), style)
@@ -533,15 +533,15 @@ func (r *benchmarkLiveRenderer) tuningLabel() string {
 func (r *benchmarkLiveRenderer) tuningDescription() string {
 	switch r.tuningPhase {
 	case "probe":
-		return "probing CUDA params — live rate may not reflect peak"
+		return "正在探测 CUDA 参数——实时速率可能不代表峰值"
 	case "confirm":
 		totalParams := r.tuningTotal / 2
 		if totalParams > 0 {
-			return fmt.Sprintf("confirming top %d params twice — live rate may not reflect peak", totalParams)
+			return fmt.Sprintf("正在对前 %d 组参数各确认两次——实时速率可能不代表峰值", totalParams)
 		}
-		return "confirming top CUDA parameter candidates"
+		return "正在确认最佳 CUDA 参数候选"
 	default:
-		return "selecting CUDA parameters"
+		return "正在选择 CUDA 参数"
 	}
 }
 
@@ -553,25 +553,25 @@ func (r *benchmarkLiveRenderer) paint(value, style string) string {
 }
 
 func printBenchmarkResult(out io.Writer, result local.BenchmarkResult) {
-	fmt.Fprintln(out, "Benchmark complete")
+	fmt.Fprintln(out, "基准测试完成")
 	if result.System.OS != "" || result.System.Arch != "" {
-		fmt.Fprintf(out, "system: %s/%s\n", result.System.OS, result.System.Arch)
+		fmt.Fprintf(out, "系统：%s/%s\n", result.System.OS, result.System.Arch)
 	}
 	if result.System.DriverVersion != "" {
-		fmt.Fprintf(out, "driver: %s\n", result.System.DriverVersion)
+		fmt.Fprintf(out, "驱动：%s\n", result.System.DriverVersion)
 	}
 	if result.ParamSource != "" && (result.Params.BatchMultiple > 0 || result.Params.WorkSize > 0 || result.ParamSource != "manual") {
-		fmt.Fprintf(out, "params: batch_multiple=%d work_size=%d source=%s\n",
+		fmt.Fprintf(out, "参数：batch_multiple=%d work_size=%d source=%s\n",
 			result.Params.BatchMultiple, result.Params.WorkSize, result.ParamSource)
 	}
-	fmt.Fprintf(out, "duration: %.1fs\n", result.DurationSec)
-	fmt.Fprintf(out, "elapsed: %s\n", formatSeconds(result.ElapsedSec))
-	fmt.Fprintf(out, "attempts: %d\n", result.Attempts)
-	fmt.Fprintf(out, "average hashrate: %s\n", human.FormatHashrate(result.Hashrate))
-	fmt.Fprintf(out, "peak hashrate: %s\n", human.FormatHashrate(result.PeakHashrate))
-	fmt.Fprintf(out, "samples: %d\n", result.Samples)
+	fmt.Fprintf(out, "时长：%.1fs\n", result.DurationSec)
+	fmt.Fprintf(out, "已用时间：%s\n", formatSeconds(result.ElapsedSec))
+	fmt.Fprintf(out, "尝试次数：%d\n", result.Attempts)
+	fmt.Fprintf(out, "平均哈希率：%s\n", human.FormatHashrate(result.Hashrate))
+	fmt.Fprintf(out, "峰值哈希率：%s\n", human.FormatHashrate(result.PeakHashrate))
+	fmt.Fprintf(out, "样本数：%d\n", result.Samples)
 	if len(result.Devices) > 0 {
-		fmt.Fprintln(out, "devices:")
+		fmt.Fprintln(out, "设备：")
 		for _, device := range result.Devices {
 			fmt.Fprintf(out, "  %s\n", formatBenchmarkDevice(device, false))
 		}
@@ -588,9 +588,9 @@ func printBenchmarkTopTuning(out io.Writer, samples []local.TuningSample) {
 	if len(top) == 0 {
 		return
 	}
-	fmt.Fprintln(out, "top tuning params:")
+	fmt.Fprintln(out, "最佳调优参数：")
 	for i, sample := range top {
-		fmt.Fprintf(out, "  #%d %s hashrate=%s\n",
+		fmt.Fprintf(out, "  #%d %s 哈希率=%s\n",
 			i+1,
 			formatCUDAParams(sample.Params),
 			human.FormatHashrate(sample.Hashrate),
@@ -659,7 +659,7 @@ func formatBenchmarkDevice(device gpu.Device, includeHashrate bool) string {
 
 func formatCUDAParams(params local.CUDAParams) string {
 	if params.BatchMultiple <= 0 && params.WorkSize <= 0 {
-		return "auto"
+		return "自动"
 	}
 	return fmt.Sprintf("batch_multiple=%d work_size=%d", params.BatchMultiple, params.WorkSize)
 }
