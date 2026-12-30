@@ -20,6 +20,7 @@ import (
 func newCollectTronCommand() *cobra.Command {
 	var output string
 	var devices string
+	var maxTotal int
 	var maxPerClass int
 	var maxRun6 int
 
@@ -45,6 +46,7 @@ func newCollectTronCommand() *cobra.Command {
 				DeviceIDs:   deviceIDs,
 				MaxRun6:     maxRun6,
 				MaxPerClass: maxPerClass,
+				MaxTotal:    maxTotal,
 			}, func(event local.CollectEvent) {
 				switch event.Kind {
 				case "segment":
@@ -79,6 +81,7 @@ func newCollectTronCommand() *cobra.Command {
 	cmd.Flags().StringVar(&devices, "devices", "all", "CUDA device id (single GPU only; all = first device)")
 	cmd.Flags().IntVar(&maxPerClass, "max-per-class", 0, "cap per class for aaaa4bbbb4/abab8/run7/run8 (default 5)")
 	cmd.Flags().IntVar(&maxRun6, "max-run6", 0, "cap for run6 hits (default 20)")
+	cmd.Flags().IntVar(&maxTotal, "max-total", 0, "stop after this many recorded hits in total (0 = no total limit)")
 	_ = cmd.MarkFlagRequired("output")
 	return cmd
 }

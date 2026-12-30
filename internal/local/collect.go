@@ -45,6 +45,9 @@ type CollectOptions struct {
 	// caps every other class (default 5 when <= 0).
 	MaxRun6     int
 	MaxPerClass int
+	// MaxTotal stops collection after this many recorded hits in total
+	// (<= 0 means no total limit; per-class caps still apply).
+	MaxTotal int
 	// ProgressIntervalMS is forwarded to the CUDA backend (default 1000).
 	ProgressIntervalMS int
 }
@@ -128,7 +131,14 @@ func CollectTron(ctx context.Context, opts CollectOptions, emit CollectEmitFunc)
 		return snapshot
 	}
 
+	total := 0
 	for segment := 1; ; segment++ {
+		if opts.MaxTotal > 0 && total >= opts.MaxTotal {
+			if emit != nil {
+				emit(CollectEvent{Kind: "done", Segment: segment - 1, Counts: emitCounts()})
+			}
+			return nil
+		}
 		mask := byte(0)
 		for _, class := range CollectClasses {
 			if counts[class.Code] < opts.capFor(class.Code) {
@@ -220,6 +230,7 @@ func CollectTron(ctx context.Context, opts CollectOptions, emit CollectEmitFunc)
 			return err
 		}
 		counts[best.Score]++
+		total++
 		if emit != nil {
 			emit(CollectEvent{Kind: "recorded", Segment: segment, Address: address, Class: className, Counts: emitCounts(), Attempts: best.Attempts})
 		}
